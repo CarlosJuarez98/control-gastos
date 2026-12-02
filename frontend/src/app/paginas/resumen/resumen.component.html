@@ -32,11 +32,56 @@
   </div>
 </section>
 
+@if (mejorTdc; as tdc) {
+  <!-- Fuera del scroll: queda fijo arriba mientras bajas por el resumen. -->
+  <section class="card-mejor-tdc" aria-label="Mejor TDC para comprar">
+    <a class="mejor-tdc-txt" routerLink="/gastos" [queryParams]="{ guia: 1 }">
+      <span class="mejor-tdc-lbl">Mejor TDC · score</span>
+      <strong class="mejor-tdc-nombre">{{ tdc.cuenta.nombre }}</strong>
+      <small class="mini">
+        @if (tdc.utilizacionPct != null) {
+          Uso {{ tdc.utilizacionPct }}%{{ tdc.sobreMetaUso ? ' (alto)' : '' }}
+        } @else {
+          Sin límite capturado
+        }
+        @if (tdc.diasHastaPago >= 0) {
+          · {{ tdc.diasHastaPago }}d a pago
+        }
+        @if (tdc.creditoDisponible != null) {
+          · libre {{ tdc.creditoDisponible | currency:'MXN':'symbol-narrow':'1.0-0' }}
+        }
+      </small>
+    </a>
+    <div class="mejor-tdc-acciones">
+      <a class="mejor-tdc-btn" routerLink="/gastos" [queryParams]="{ guia: 1 }">Ver guía</a>
+    </div>
+  </section>
+}
+
 @if (cargando && !data) {
   <p class="cargando">Cargando {{ etiquetaMes }}…</p>
 }
 
 <div class="pagina-scroll">
+@if (proximos.length) {
+  <section class="vence-pronto" aria-label="Pagos que vencen pronto">
+    <h2 class="vence-tit">Vence pronto</h2>
+    <ul>
+      @for (p of proximos; track $index) {
+        <li>
+          <a class="vence-fila" [routerLink]="p.link ?? ['/mensuales']">
+            <span class="vence-nombre">
+              <strong>{{ p.titulo }}</strong>
+              <small>{{ p.sub }}</small>
+            </span>
+            <span class="vence-chip" [class]="'vence-chip nivel-' + p.chip.nivel">{{ p.chip.texto }}</span>
+            <span class="vence-monto">{{ p.monto | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+}
 @if (data) {
   <div class="metricas" [class.opaco]="cargando">
     <article>
@@ -107,29 +152,6 @@
         </ul>
       </article>
     </div>
-  }
-
-  @if (mejorTdc; as tdc) {
-    <a class="card-mejor-tdc" routerLink="/gastos" [class.opaco]="cargando">
-      <div class="mejor-tdc-txt">
-        <span class="mejor-tdc-lbl">Mejor TDC · score (usar + pagar a tiempo)</span>
-        <strong class="mejor-tdc-nombre">{{ tdc.cuenta.nombre }}</strong>
-        <small class="mini">
-          @if (tdc.utilizacionPct != null) {
-            Uso {{ tdc.utilizacionPct }}%{{ tdc.sobreMetaUso ? ' (alto)' : '' }}
-          } @else {
-            Sin límite capturado
-          }
-          @if (tdc.diasHastaPago >= 0) {
-            · {{ tdc.diasHastaPago }}d a pago
-          }
-          @if (tdc.creditoDisponible != null) {
-            · libre {{ tdc.creditoDisponible | currency:'MXN':'symbol-narrow':'1.0-0' }}
-          }
-        </small>
-      </div>
-      <span class="mejor-tdc-ir">Ver guía →</span>
-    </a>
   }
 
   <div class="charts" [class.opaco]="cargando">

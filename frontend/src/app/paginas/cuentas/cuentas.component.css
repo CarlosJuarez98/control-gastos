@@ -12,10 +12,66 @@
 
 .cab {
   flex: 0 0 auto;
-  margin-bottom: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-bottom: 0.65rem;
+}
+.cab-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  min-width: 0;
 }
 .cab h1 {
+  margin: 0;
   font-size: clamp(1.25rem, 2.4vw, 1.55rem);
+}
+.cab-totales {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+}
+.total-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--borde-card);
+  background: color-mix(in srgb, var(--superficie) 85%, transparent);
+  font-size: 0.9rem;
+}
+.total-chip small {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-suave);
+}
+.total-chip strong {
+  font-weight: 700;
+}
+.total-chip.total-debo {
+  border-color: color-mix(in srgb, var(--peligro) 35%, var(--borde-card));
+}
+.total-chip.total-deben {
+  border-color: color-mix(in srgb, var(--ok) 35%, var(--borde-card));
+}
+.cab .toggle-alta {
+  width: auto;
+  margin: 0;
+  flex: 0 0 auto;
+  gap: 0.6rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--acento) 40%, var(--linea));
+  background: color-mix(in srgb, var(--acento) 12%, var(--superficie));
+  color: var(--acento);
 }
 .alta {
   flex: 0 0 auto;
@@ -107,6 +163,7 @@
 .alta .campo-meses,
 .alta .campo-corte,
 .alta .campo-pago-dia,
+.alta .campo-frecuencia,
 .alta .campo-limite {
   flex: 0 0 12rem;
   width: 12rem;
@@ -138,7 +195,7 @@
   height: 0;
   overflow: hidden;
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: clamp(280px, 28vw, 340px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 0.85rem;
 }
@@ -191,8 +248,49 @@
   overflow: hidden;
 }
 .cuentas a {
-  display: grid; gap: 0.15rem; padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--linea);
-  transition: background 0.18s ease;
+  display: grid; gap: 0.2rem; padding: 0.65rem 0.9rem; border-bottom: 1px solid var(--linea);
+  transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+.cuenta-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.cuenta-nombre {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.95rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.cuenta-saldo {
+  flex: 0 0 auto;
+  font-size: 0.98rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cuenta-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.1rem 0.6rem;
+}
+.cuentas .meta-corte {
+  display: block;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+.cuentas .meta-tipo {
+  font-size: 0.72rem;
+}
+.cuentas .cuenta-meta .meta-libre {
+  margin-left: auto;
 }
 .cuentas a:hover {
   background: color-mix(in srgb, var(--acento) 8%, transparent);
@@ -234,7 +332,10 @@
 }
 .cuentas .mono { color: var(--acento-2); }
 .cuentas .mono.pos { color: var(--ok); }
-.cuentas li.activa a { background: rgba(61, 190, 160, 0.12); }
+.cuentas li.activa a {
+  background: rgba(61, 190, 160, 0.12);
+  box-shadow: inset 3px 0 0 var(--acento);
+}
 .cuentas li.saldada a { opacity: 0.72; }
 .cuentas li.saldada .mono { color: var(--ok); }
 .grupo.saldadas .cuentas { border-style: dashed; }
@@ -649,6 +750,43 @@ button.btn-redito:hover {
 }
 .detalle .alta { margin-bottom: 0.75rem; }
 
+/* Escritorio: formularios en rejilla uniforme (antes 12rem fijos dejaban huecos y filas sueltas). */
+@media (min-width: 861px) {
+  .alta {
+    gap: 0.6rem 0.75rem;
+    align-items: flex-end;
+  }
+  .alta > label,
+  .alta .campo-nombre,
+  .alta .campo-tipo,
+  .alta .campo-saldo,
+  .alta .campo-meses,
+  .alta .campo-corte,
+  .alta .campo-pago-dia,
+  .alta .campo-frecuencia,
+  .alta .campo-limite {
+    flex: 1 1 9.5rem;
+    width: auto;
+    min-width: 8.5rem;
+    max-width: none;
+  }
+  .alta > p,
+  .alta > .liquidar-resumen,
+  .alta > .hint-disponible-aviso {
+    flex: 1 1 100%;
+  }
+  .alta > button {
+    flex: 0 0 auto;
+    min-height: 2.65rem;
+    padding-inline: 1.1rem;
+    white-space: nowrap;
+  }
+  .detalle .alta,
+  .detalle .alta-mov {
+    padding: 0.7rem 0.8rem;
+  }
+}
+
 .movs-wrap {
   display: block;
   width: 100%;
@@ -919,6 +1057,9 @@ tr.editando td {
   letter-spacing: -0.02em;
   color: var(--texto);
   overflow-wrap: anywhere;
+}
+.movil-metricas .metrica:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 .movil-metricas .metrica.ok {
   border-color: color-mix(in srgb, var(--ok) 40%, var(--linea));
@@ -1316,6 +1457,7 @@ tr.editando td {
   .alta .campo-meses,
   .alta .campo-corte,
   .alta .campo-pago-dia,
+  .alta .campo-frecuencia,
   .alta .campo-limite {
     width: auto;
     min-width: 0;
@@ -1346,11 +1488,27 @@ tr.editando td {
     padding: 0.55rem 0.7rem;
   }
 
+  .cab {
+    align-items: stretch;
+    gap: 0.5rem;
+    margin-bottom: 0.55rem;
+  }
+  .cab-titulo {
+    flex: 1 1 100%;
+    gap: 0.35rem 0.75rem;
+  }
   .cab h1 {
     font-size: 1.35rem;
   }
-  .cab p {
-    font-size: 0.88rem;
+  .cab .toggle-alta {
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: space-between;
+    border-radius: 0.85rem;
+    padding: 0.65rem 0.85rem;
+  }
+  .total-chip {
+    font-size: 0.85rem;
   }
 }
 

@@ -21,6 +21,14 @@ export type OfflineBanner = {
   texto: string;
 };
 
+/**
+ * Id temporal (negativo) estable por ítem de cola: el optimista en caché y el overlay de la cola
+ * deben coincidir, si no la lista mostraba el alta duplicada.
+ */
+function tempIdDe(item: OfflineQueueItem): number {
+  return -((item.createdAt % 1_000_000_000) || 1);
+}
+
 @Injectable({ providedIn: 'root' })
 export class OfflineService {
   private readonly http = inject(HttpClient);
@@ -106,6 +114,22 @@ export class OfflineService {
     return body;
   }
 
+  /**
+   * Como `leerCache`, pero si falta el detalle `/api/<recurso>/<id>` lo toma de la lista cacheada
+   * (p. ej. abrir una cuenta nunca visitada o creada sin conexión).
+   */
+  async leerCacheODeLista<T>(url: string): Promise<T | undefined> {
+    const directo = await this.leerCache<T>(url);
+    if (directo !== undefined) return directo;
+    const path = cacheKeyFromUrl(url).split('?')[0];
+    const m = path.match(/^(\/api\/[^/]+)\/(-?\d+)$/);
+    if (!m) return undefined;
+    const lista = await this.leerCache<unknown[]>(m[1]);
+    if (!Array.isArray(lista)) return undefined;
+    const fila = lista.find((r) => Number((r as { id?: number }).id) === Number(m[2]));
+    return fila as T | undefined;
+  }
+
   /** Asegura que lo guardado offline se vea en la lista, no solo “pendiente de sync”. */
   private async aplicarColaSobreLista(listUrl: string, list: unknown[]): Promise<unknown[]> {
     const items = await queueAll();
@@ -120,7 +144,7 @@ export class OfflineService {
           item.body && typeof item.body === 'object'
             ? { ...(item.body as Record<string, unknown>) }
             : {};
-        const tempId = body['id'] ?? -item.createdAt;
+        const tempId = body['id'] ?? tempIdDe(item);
         const ya = next.some((row) => Number((row as { id?: number }).id) === Number(tempId));
         if (!ya) next.push({ ...body, id: tempId, _offline: true });
       } else if ((method === 'PUT' || method === 'PATCH') && itemPath.startsWith(`${path}/`)) {
@@ -153,17 +177,78 @@ export class OfflineService {
       body,
       createdAt: Date.now(),
     };
+
+    // Editar/borrar algo creado offline (id temporal negativo): el servidor aún no lo conoce.
+    // En vez de encolar un PUT/DELETE que daría 404 y bloquearía la cola, se fusiona con el alta.
+    const sobreTemporal = await this.fusionarConAltaPendiente(item);
+    if (sobreTemporal) return sobreTemporal;
+
     await queueAdd(item);
     await this.refreshPendientes();
     const synthetic = await this.aplicarOptimistic(item);
     return { id, synthetic };
   }
 
+  private async fusionarConAltaPendiente(
+    item: OfflineQueueItem,
+  ): Promise<{ id: string; synthetic: unknown } | null> {
+    const m = item.url.split('?')[0].match(/^(.*)\/(-\d+)$/);
+    if (!m || !['PUT', 'PATCH', 'DELETE'].includes(item.method)) return null;
+    const coleccion = m[1];
+    const idTemp = Number(m[2]);
+    const cola = await queueAll();
+    const alta = cola.find(
+      (q) =>
+        q.method === 'POST' &&
+        q.url.split('?')[0] === coleccion &&
+        Number((q.body as { id?: number } | null)?.id ?? tempIdDe(q)) === idTemp,
+    );
+    if (!alta) return null;
+
+    if (item.method === 'DELETE') {
+      await queueRemove(alta.id);
+      await this.patchListCache(coleccion, (list) =>
+        list.filter((row) => Number((row as { id?: number }).id) !== idTemp),
+      );
+      await this.refreshPendientes();
+      await this.invalidarAgregados();
+      return { id: alta.id, synthetic: null };
+    }
+
+    const cambios = (item.body && typeof item.body === 'object' ? item.body : {}) as Record<string, unknown>;
+    const base = ((alta.body as Record<string, unknown> | null) ?? {}) as Record<string, unknown>;
+    const merged: Record<string, unknown> = { ...base, ...cambios };
+    // El id temporal nunca se manda al servidor (el alta lo genera).
+    if (!('id' in base)) delete merged['id'];
+    const fusionado: OfflineQueueItem = { ...alta, body: merged };
+    await queueAdd(fusionado);
+    const actualizado = { ...cambios, id: idTemp, _offline: true };
+    await this.patchListCache(coleccion, (list) =>
+      list.map((row) =>
+        Number((row as { id?: number }).id) === idTemp ? { ...(row as object), ...actualizado } : row,
+      ),
+    );
+    await this.refreshPendientes();
+    await this.invalidarAgregados();
+    return { id: alta.id, synthetic: actualizado };
+  }
+
+  private async invalidarAgregados(): Promise<void> {
+    await this.borrarCachesQueEmpiecen('/api/resumen');
+    await this.borrarCachesQueEmpiecen('/api/saldo');
+  }
+
   async sincronizar(): Promise<void> {
     if (this.syncLock) return this.syncLock;
     if (!navigator.onLine) return;
 
-    this.syncLock = this.correrSync().finally(() => {
+    // Web Locks: dos pestañas/PWA abiertas no deben reproducir la misma cola a la vez
+    // (duplicaba altas en el servidor). La cola se relee dentro del candado.
+    const locks = (navigator as Navigator & { locks?: LockManager }).locks;
+    const correr = locks
+      ? locks.request('cg-offline-sync', () => this.correrSync())
+      : this.correrSync();
+    this.syncLock = Promise.resolve(correr).then(() => undefined).finally(() => {
       this.syncLock = null;
     });
     return this.syncLock;
@@ -181,12 +266,35 @@ export class OfflineService {
 
     let ok = 0;
     let fail = 0;
-    for (const item of items) {
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
       try {
-        await this.reproducir(item);
+        const creado = await this.reproducir(item);
         await queueRemove(item.id);
         ok++;
         await this.refreshPendientes();
+        // Alta offline → id real: reescribe los ítems siguientes que colgaban del id temporal
+        // (p. ej. movimientos de una cuenta creada sin conexión).
+        const realId = Number((creado as { id?: number } | null)?.id);
+        if (item.method === 'POST' && Number.isFinite(realId) && realId > 0) {
+          const tmp = String(Number((item.body as { id?: number } | null)?.id ?? tempIdDe(item)));
+          if (tmp.startsWith('-')) {
+            const reUrl = new RegExp(`/${tmp}(?=/|\\?|$)`);
+            for (let j = i + 1; j < items.length; j++) {
+              const url = items[j].url.replace(reUrl, `/${realId}`);
+              const b = items[j].body as Record<string, unknown> | null;
+              const cuentaTemp = b && typeof b === 'object' && String(b['cuentaId']) === tmp;
+              if (url !== items[j].url || cuentaTemp) {
+                items[j] = {
+                  ...items[j],
+                  url,
+                  body: cuentaTemp ? { ...b, cuentaId: realId } : items[j].body,
+                };
+                await queueAdd(items[j]);
+              }
+            }
+          }
+        }
       } catch {
         fail++;
         // Detenerse para no desordenar dependencias
@@ -201,7 +309,12 @@ export class OfflineService {
       this.ultimoSyncOk.set(Date.now());
       this.mostrar('ok', `Sincronizado: ${ok} cambio${ok === 1 ? '' : 's'}. Recargando…`);
       await this.invalidarListasPrincipales();
-      // IDs temporales offline → reales: recargar para alinear UI con servidor
+      // IDs temporales offline → reales: recargar para alinear UI con servidor.
+      // Si la URL apunta a un id temporal (p. ej. /cuentas/-123) ya no existe: volver a la lista.
+      const ruta = window.location.pathname;
+      if (/\/-\d+(\/|$)/.test(ruta)) {
+        window.history.replaceState(null, '', ruta.replace(/\/-\d+.*$/, '') || '/');
+      }
       window.setTimeout(() => window.location.reload(), 600);
     } else if (fail > 0) {
       this.mostrar(
@@ -212,23 +325,20 @@ export class OfflineService {
     }
   }
 
-  private async reproducir(item: OfflineQueueItem): Promise<void> {
+  private async reproducir(item: OfflineQueueItem): Promise<unknown> {
     const method = item.method.toUpperCase();
     const url = item.url;
     const headers = { 'X-Cg-Offline-Replay': '1' };
     if (method === 'DELETE') {
-      await firstValueFrom(this.http.delete(url, { withCredentials: true, headers }));
-      return;
+      return firstValueFrom(this.http.delete(url, { withCredentials: true, headers }));
     }
     if (method === 'POST') {
-      await firstValueFrom(this.http.post(url, item.body ?? {}, { withCredentials: true, headers }));
-      return;
+      return firstValueFrom(this.http.post(url, item.body ?? {}, { withCredentials: true, headers }));
     }
     if (method === 'PUT' || method === 'PATCH') {
-      await firstValueFrom(
+      return firstValueFrom(
         this.http.request(method, url, { body: item.body ?? {}, withCredentials: true, headers }),
       );
-      return;
     }
     throw new Error(`Método no soportado en cola: ${method}`);
   }
@@ -241,7 +351,7 @@ export class OfflineService {
 
     // POST colección → append
     if (method === 'POST' && !/\/\d+(\/|$)/.test(url.replace(/\?.*$/, ''))) {
-      const tempId = -Math.floor(Date.now() % 1_000_000_000);
+      const tempId = tempIdDe(item);
       const created = { ...body, id: tempId, _offline: true };
       await this.patchListCache(url, (list) => [...list, created]);
       // Invalidar resumen / saldo agregados
@@ -251,8 +361,7 @@ export class OfflineService {
 
     // POST acción (marcar-cuota, movimientos)
     if (method === 'POST') {
-      const tempId = -Math.floor(Date.now() % 1_000_000_000);
-      const created = { ...body, id: body['id'] ?? tempId, _offline: true };
+      const created = { ...body, id: body['id'] ?? tempIdDe(item), _offline: true };
       if (url.includes('/movimientos')) {
         await this.patchListCache(url, (list) => [...list, created]);
       }

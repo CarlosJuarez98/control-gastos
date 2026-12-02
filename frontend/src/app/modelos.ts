@@ -56,6 +56,8 @@ export interface GastoMensual {
   mesesRestantes?: number | null;
   montoTotal?: number | null;
   gastoOrigenId?: number | null;
+  /** Cuenta PRESTAMO que originó este plan (ligado a Deudas). */
+  cuentaOrigenId?: number | null;
   servicioFijoCompartidoId?: number | null;
   aMeses?: boolean;
   montoRestante?: number;
@@ -82,6 +84,8 @@ export interface Cuenta {
   diaCorte?: number | null;
   /** Día del mes límite de pago (1–31); TDC / tienda / préstamo / terreno. */
   diaLimitePago?: number | null;
+  /** Solo PRESTAMO: MENSUAL (default) o QUINCENAL (mitad cada quincena). */
+  frecuenciaPago?: 'MENSUAL' | 'QUINCENAL' | null;
   /** Límite de crédito (opcional según tipo). */
   limiteCredito?: number | null;
   /** límite − deuda (viene del API). */

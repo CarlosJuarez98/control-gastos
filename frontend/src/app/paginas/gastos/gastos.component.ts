@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../api.service';
 import { ConfirmDialogService } from '../../confirm-dialog.service';
@@ -58,13 +58,16 @@ export class GastosComponent implements OnInit, OnDestroy {
   /** Cache de recomendaciones (evitar recalcular en cada CD). */
   recomendacionesTdc: RecomendacionTdc[] = [];
   private tdcCtxTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Guía «con cuál compro» (sin registrar gasto). */
-  guiaTdcAbierta = true;
+  /** Guía «con cuál compro» (sin registrar gasto). Contraída por defecto. */
+  guiaTdcAbierta = false;
   guiaFecha = fechaHoyLocal();
   guiaMonto = '';
+  /** Motivo opcional que se pasa al alta con «+ Gasto». */
+  guiaMotivo = '';
+  /** Entró desde «Ver guía»: el alta va contraída también en escritorio. */
+  altaOculta = false;
   recomendacionesGuia: RecomendacionTdc[] = [];
   private guiaTimer: ReturnType<typeof setTimeout> | null = null;
-  private guiaInitMedia = false;
   grupos: GrupoQuincena[] = [];
   total = 0;
   totalQuincenaActual = 0;
@@ -140,11 +143,6 @@ export class GastosComponent implements OnInit, OnDestroy {
     this.media = window.matchMedia('(max-width: 720px)');
     this.onMedia = () => {
       this.esMovil = !!this.media?.matches;
-      // Primera vez: móvil cerrada, PC abierta.
-      if (!this.guiaInitMedia) {
-        this.guiaTdcAbierta = !this.esMovil;
-        this.guiaInitMedia = true;
-      }
       this.cdr.markForCheck();
     };
     this.onMedia();
@@ -161,6 +159,7 @@ export class GastosComponent implements OnInit, OnDestroy {
       if (Number.isFinite(id) && id > 0) {
         this.abrirGastoDesdeRuta(id);
       }
+      this.atenderAtajosDesdeResumen(pm);
     });
     this.cargar();
     this.cargarTarjetas();
@@ -176,10 +175,60 @@ export class GastosComponent implements OnInit, OnDestroy {
     this.routeSub?.unsubscribe();
   }
 
+  /** El alta es plegable en móvil y, en escritorio, cuando se entra desde «Ver guía». */
+  get altaPlegable(): boolean {
+    return this.esMovil || this.altaOculta;
+  }
+
   toggleAlta(): void {
     this.altaAbierta = !this.altaAbierta;
   }
 
+  /** Atajo desde Resumen (Mejor TDC): ?guia=1 → guía abierta y a la vista. */
+  private atenderAtajosDesdeResumen(pm: ParamMap): void {
+    if (!pm.has('guia')) return;
+    this.guiaTdcAbierta = true;
+    this.altaOculta = true;
+    this.altaAbierta = false;
+    this.actualizarGuiaTdc();
+    this.cdr.markForCheck();
+
+    // Limpia la URL (un refresh no debe repetir el atajo).
+    void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+    setTimeout(() => {
+      document.querySelector('.guia-tdc')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 300);
+  }
+
+  /**
+   * Desde la guía de score: abre el alta con Tarjeta y esa TDC ya elegida
+   * (usa también la fecha y el monto que ya pusiste en la guía).
+   */
+  agregarGastoConTdc(cuentaId: number | null | undefined): void {
+    if (cuentaId == null) return;
+    this.editandoId = null;
+    this.form.formaPago = 'TARJETA';
+    this.form.aMeses = false;
+    this.form.meses = '';
+    this.form.totalDeuda = '';
+    if (this.form.categoria === 'Disposición') this.form.categoria = 'Yo';
+    this.form.cuentaId = cuentaId;
+    this.tdcElegidaManual = true;
+    if (this.guiaFecha) this.form.fecha = this.guiaFecha;
+    if (this.guiaMonto.trim()) this.form.monto = this.guiaMonto;
+    if (this.guiaMotivo.trim()) this.form.motivo = this.guiaMotivo.trim();
+    this.altaAbierta = true;
+    // Ya pasaron al formulario: la guía queda limpia y contraída.
+    this.guiaMonto = '';
+    this.guiaMotivo = '';
+    this.guiaTdcAbierta = false;
+    this.actualizarGuiaTdc();
+    this.cdr.markForCheck();
+    setTimeout(() => {
+      document.querySelector('form.alta')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      if (!this.esMovil) this.enfocarMonto();
+    }, 200);
+  }
   toggleGuiaTdc(): void {
     this.guiaTdcAbierta = !this.guiaTdcAbierta;
     if (this.guiaTdcAbierta) this.actualizarGuiaTdc();
@@ -702,7 +751,7 @@ export class GastosComponent implements OnInit, OnDestroy {
     if (!original) return;
     this.error = '';
     this.editandoId = g.id;
-    if (this.esMovil) this.altaAbierta = true;
+    if (this.altaPlegable) this.altaAbierta = true;
     const raw = (original.formaPago || 'EFECTIVO').toUpperCase();
     const forma = (raw === 'TARJETA' || raw === 'DISPOSICION' ? raw : 'EFECTIVO') as
       | 'EFECTIVO'
@@ -750,7 +799,7 @@ export class GastosComponent implements OnInit, OnDestroy {
       meses: '',
       totalDeuda: '',
     };
-    if (this.esMovil) this.altaAbierta = false;
+    if (this.altaPlegable) this.altaAbierta = false;
     this.cdr.markForCheck();
   }
 
@@ -859,10 +908,10 @@ export class GastosComponent implements OnInit, OnDestroy {
             meses: '',
             totalDeuda: '',
           };
-          if (this.esMovil) this.altaAbierta = true;
+          if (this.altaPlegable) this.altaAbierta = true;
         } else {
           this.cancelarEdicion();
-          if (this.esMovil) this.altaAbierta = false;
+          if (this.altaPlegable) this.altaAbierta = false;
         }
         this.claveHoy = this.claveQuincena(this.hoy);
         this.etiquetaQuincenaActual = this.etiquetaDeClave(this.claveHoy);

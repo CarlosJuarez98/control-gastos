@@ -82,18 +82,32 @@
       (click)="form.aMeses = !form.aMeses; refrescarFormOk()"
     >A meses</button>
   </label>
-  <label class="campo-dia">Día de pago
-    <input
-      type="text"
-      inputmode="numeric"
-      pattern="[0-9]*"
-      [(ngModel)]="form.diaPago"
-      (ngModelChange)="refrescarFormOk()"
-      name="diaPago"
-      placeholder="opcional 1–31"
-      autocomplete="off"
-    />
+  <label class="campo-toggle">
+    <span>Se paga</span>
+    <button
+      type="button"
+      class="btn-toggle"
+      [class.activo]="form.frecuencia === 'mensual'"
+      [attr.aria-pressed]="form.frecuencia === 'mensual'"
+      title="Cada quincena = mitad en cada una. Una vez al mes = el monto completo en el día que indiques."
+      (click)="form.frecuencia = form.frecuencia === 'mensual' ? 'quincenal' : 'mensual'; refrescarFormOk()"
+    >{{ form.frecuencia === 'mensual' ? 'Una vez al mes' : 'Cada quincena' }}</button>
   </label>
+  @if (form.frecuencia === 'mensual') {
+    <label class="campo-dia">Día de pago
+      <input
+        type="text"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        [(ngModel)]="form.diaPago"
+        (ngModelChange)="refrescarFormOk()"
+        name="diaPago"
+        required
+        placeholder="1–31"
+        autocomplete="off"
+      />
+    </label>
+  }
   @if (form.aMeses) {
     <label class="campo-falta">Lo que te falta
       <div class="monto-wrap">
@@ -127,96 +141,80 @@
 }
 
 <div class="pagina-scroll">
+  @if (venceProntoFilas.length) {
+    <section class="vence-pronto" aria-label="Pagos que vencen pronto">
+      <h2 class="seccion-tit">Vence pronto</h2>
+      <ul>
+        @for (f of venceProntoFilas; track f.clave) {
+          <li [class]="'nivel-' + f.chip?.nivel">
+            <ng-container *ngTemplateOutlet="filaTpl; context: { $implicit: f }" />
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <ng-template #filaTpl let-f>
+    @if (f.link) {
+      <a class="fila-pago" [routerLink]="f.link">
+        <strong>{{ f.titulo }}</strong>
+        <span class="sub">{{ f.sub }}</span>
+        @if (f.chip) { <span class="chip-dias" [class]="'chip-dias nivel-' + f.chip.nivel">{{ f.chip.texto }}</span> }
+        <span class="mono neg">{{ f.monto | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
+      </a>
+    } @else {
+      <div class="fila-pago">
+        <strong>{{ f.titulo }}</strong>
+        <span class="sub">{{ f.sub }}</span>
+        @if (f.chip) { <span class="chip-dias" [class]="'chip-dias nivel-' + f.chip.nivel">{{ f.chip.texto }}</span> }
+        <span class="mono neg">{{ f.monto | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
+      </div>
+    }
+  </ng-template>
+
   @if (hayPagosProgramados) {
     <section class="pagos-prog" aria-label="Pagos programados por quincena">
       <h2 class="seccion-tit">Pagos programados</h2>
-      @if (compromisosEstaQuincena.length || comprasUnicas.esta.length || pagosProgramados.esta.length) {
+      @if (filasEsta.length) {
         <div class="pago-bloque esta">
           <h3>
             Esta quincena te toca
             <strong class="mono neg">{{ totalEstaQuincenaProgramado | currency:'MXN':'symbol-narrow':'1.2-2' }}</strong>
           </h3>
           <ul>
-            @for (c of compromisosEstaQuincena; track c.g.id) {
-              <li class="sin-link">
-                <strong>{{ c.g.motivo }}</strong>
-                <span>{{ c.etiqueta }}</span>
-                <span class="mono neg">{{ c.monto | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
-              </li>
-            }
-            @for (c of comprasUnicas.esta; track c.id) {
-              <li class="sin-link">
-                <strong>{{ c.motivo }}</strong>
-                <span>{{ c.etiqueta }}</span>
-                <span class="mono neg">{{ c.monto | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
-              </li>
-            }
-            @for (p of pagosProgramados.esta; track p.cuenta.id) {
-              <li>
-                <a [routerLink]="['/cuentas', p.cuenta.id]">
-                  <strong>{{ p.cuenta.nombre }}</strong>
-                  <span>{{ etiquetaTipoCorto(p.cuenta.tipo) }} · {{ p.etiquetaPagoCorta }}</span>
-                  <span class="mono neg">{{ montoPagoCuenta(p) | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
-                </a>
+            @for (f of filasEsta; track f.clave) {
+              <li [class.sin-link]="!f.link" [class.cubierto]="f.cubierto">
+                <ng-container *ngTemplateOutlet="filaTpl; context: { $implicit: f }" />
               </li>
             }
           </ul>
         </div>
       }
-      @if (compromisosSiguienteQuincena.length || comprasUnicas.siguiente.length || pagosProgramados.siguiente.length) {
+      @if (filasSiguiente.length) {
         <div class="pago-bloque siguiente">
           <h3>
             En la otra quincena
             <strong class="mono neg">{{ totalSiguienteQuincenaProgramado | currency:'MXN':'symbol-narrow':'1.2-2' }}</strong>
           </h3>
           <ul>
-            @for (c of compromisosSiguienteQuincena; track c.g.id) {
-              <li class="sin-link">
-                <strong>{{ c.g.motivo }}</strong>
-                <span>{{ c.etiqueta }}</span>
-                <span class="mono neg">{{ c.monto | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
-              </li>
-            }
-            @for (c of comprasUnicas.siguiente; track c.id) {
-              <li class="sin-link">
-                <strong>{{ c.motivo }}</strong>
-                <span>{{ c.etiqueta }}</span>
-                <span class="mono neg">{{ c.monto | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
-              </li>
-            }
-            @for (p of pagosProgramados.siguiente; track p.cuenta.id) {
-              <li>
-                <a [routerLink]="['/cuentas', p.cuenta.id]">
-                  <strong>{{ p.cuenta.nombre }}</strong>
-                  <span>{{ etiquetaTipoCorto(p.cuenta.tipo) }} · {{ p.etiquetaPagoCorta }}</span>
-                  <span class="mono neg">{{ montoPagoCuenta(p) | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
-                </a>
+            @for (f of filasSiguiente; track f.clave) {
+              <li [class.sin-link]="!f.link" [class.cubierto]="f.cubierto">
+                <ng-container *ngTemplateOutlet="filaTpl; context: { $implicit: f }" />
               </li>
             }
           </ul>
         </div>
       }
-      @if (comprasUnicas.despues.length || pagosProgramados.despues.length) {
+      @if (filasDespues.length) {
         <div class="pago-bloque despues">
           <h3>
             Más adelante
             <strong class="mono neg">{{ totalDespuesProgramado | currency:'MXN':'symbol-narrow':'1.2-2' }}</strong>
           </h3>
           <ul>
-            @for (c of comprasUnicas.despues; track c.id) {
-              <li class="sin-link">
-                <strong>{{ c.motivo }}</strong>
-                <span>{{ c.etiqueta }}</span>
-                <span class="mono neg">{{ c.monto | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
-              </li>
-            }
-            @for (p of pagosProgramados.despues; track p.cuenta.id) {
-              <li>
-                <a [routerLink]="['/cuentas', p.cuenta.id]">
-                  <strong>{{ p.cuenta.nombre }}</strong>
-                  <span>{{ etiquetaTipoCorto(p.cuenta.tipo) }} · {{ p.etiquetaPagoCorta }}</span>
-                  <span class="mono neg">{{ montoPagoCuenta(p) | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
-                </a>
+            @for (f of filasDespues; track f.clave) {
+              <li [class.sin-link]="!f.link" [class.cubierto]="f.cubierto">
+                <ng-container *ngTemplateOutlet="filaTpl; context: { $implicit: f }" />
               </li>
             }
           </ul>
@@ -239,6 +237,9 @@
             <div class="montos">
               <span class="mono mes">{{ cuotaDe(g) | currency:'MXN':'symbol-narrow':'1.2-2' }} <small>/ mes</small></span>
               <span class="badge">{{ etiquetaMeses(g) }}</span>
+              @if (ligadoADeudas(g)) {
+                <span class="badge ligado" title="{{ ligadoYaIncluido(g) ? 'Su cuota ya va dentro del pago de la cuenta en Deudas; aquí no se suma otra vez.' : 'Viene de una compra o préstamo de Deudas.' }}">Ligado a Deudas</span>
+              }
               <span class="mono restante">
                 Falta {{ restanteDe(g) | currency:'MXN':'symbol-narrow':'1.2-2' }}
               </span>
@@ -285,7 +286,7 @@
           <div class="montos">
             <span class="mono mes">{{ g.monto | currency:'MXN':'symbol-narrow':'1.2-2' }} <small>/ mes</small></span>
             @if (g.diaPago) {
-              <span class="badge">Pago día {{ g.diaPago }}</span>
+              <span class="badge">Mensual · día {{ g.diaPago }}</span>
             } @else {
               <span class="mono quincena">{{ quincenaDe(g.monto) | currency:'MXN':'symbol-narrow':'1.2-2' }} <small>/ quincena</small></span>
             }

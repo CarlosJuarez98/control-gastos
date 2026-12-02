@@ -14,7 +14,41 @@ export interface OfflineQueueItem {
   createdAt: number;
 }
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+/** Una sola conexión reutilizada (antes cada operación abría otra sin cerrarla). */
 function openDb(): Promise<IDBDatabase> {
+  if (dbPromise) {
+    const actual = dbPromise;
+    return actual.then((db) => {
+      try {
+        // Si el navegador cerró la conexión (p. ej. app en segundo plano), reabrir.
+        db.transaction(STORE_META, 'readonly');
+        return db;
+      } catch {
+        if (dbPromise === actual) dbPromise = null;
+        return openDb();
+      }
+    });
+  }
+  const p = abrirDb().then((db) => {
+    db.onversionchange = () => {
+      db.close();
+      if (dbPromise === p) dbPromise = null;
+    };
+    db.onclose = () => {
+      if (dbPromise === p) dbPromise = null;
+    };
+    return db;
+  });
+  dbPromise = p;
+  p.catch(() => {
+    if (dbPromise === p) dbPromise = null;
+  });
+  return p;
+}
+
+function abrirDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB no disponible'));

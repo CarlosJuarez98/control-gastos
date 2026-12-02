@@ -78,12 +78,13 @@
 }
 
 .card-mejor-tdc {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
   margin: 0 0 0.7rem;
-  padding: 0.75rem 0.9rem;
+  padding: 0.6rem 0.8rem;
   border-radius: 1rem;
   border: 1px solid color-mix(in srgb, var(--acento) 35%, var(--borde-card, var(--linea)));
   background:
@@ -96,14 +97,55 @@
 }
 
 .card-mejor-tdc:hover {
-  transform: translateY(-1px);
   border-color: color-mix(in srgb, var(--acento) 65%, var(--borde-card, var(--linea)));
 }
 
 .mejor-tdc-txt {
+  flex: 1 1 auto;
   min-width: 0;
   display: grid;
   gap: 0.12rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+.mejor-tdc-acciones {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.mejor-tdc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.4rem;
+  padding: 0.35rem 0.8rem;
+  border-radius: 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--acento) 40%, var(--linea));
+  background: transparent;
+  color: var(--acento);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.mejor-tdc-btn:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 640px) {
+  .card-mejor-tdc {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+  .mejor-tdc-acciones {
+    flex: 1 1 100%;
+  }
+  .mejor-tdc-acciones .mejor-tdc-btn {
+    flex: 1 1 0;
+  }
 }
 
 .mejor-tdc-lbl {
@@ -120,14 +162,6 @@
   font-weight: 800;
   color: var(--acento);
   line-height: 1.2;
-}
-
-.mejor-tdc-ir {
-  flex: 0 0 auto;
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--acento);
-  white-space: nowrap;
 }
 
 .opaco {
@@ -649,4 +683,83 @@
   .historial-anual li span:nth-child(n+3) {
     grid-column: 2;
   }
+}
+
+/* Recordatorio: pagos que vencen hoy o en los próximos días */
+.vence-pronto {
+  flex: 0 0 auto;
+  margin-bottom: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--acento-2, #e8a54b) 55%, var(--linea));
+  border-radius: 1rem;
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--acento-2, #e8a54b) 14%, transparent), transparent 55%),
+    var(--superficie);
+}
+.vence-tit {
+  margin: 0 0 0.35rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--acento-2, #e8a54b);
+}
+.vence-pronto ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+.vence-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.4rem;
+  border-radius: 0.55rem;
+  color: inherit;
+  text-decoration: none;
+}
+.vence-fila:hover {
+  background: color-mix(in srgb, var(--acento) 8%, transparent);
+}
+.vence-nombre {
+  display: grid;
+  min-width: 0;
+}
+.vence-nombre strong {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.vence-nombre small {
+  font-size: 0.74rem;
+  color: var(--texto-suave);
+}
+.vence-chip {
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid var(--linea);
+}
+.vence-chip.nivel-hoy {
+  color: #fff;
+  background: var(--peligro);
+  border-color: var(--peligro);
+}
+.vence-chip.nivel-urgente {
+  color: var(--peligro);
+  border-color: var(--peligro);
+  background: color-mix(in srgb, var(--peligro) 12%, transparent);
+}
+.vence-chip.nivel-pronto {
+  color: var(--acento-2, #e8a54b);
+  border-color: var(--acento-2, #e8a54b);
+}
+.vence-monto {
+  font-family: var(--fuente-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--peligro);
 }

@@ -1,16 +1,19 @@
 <section class="cab">
-  <div>
+  <div class="cab-titulo">
     <h1>Deudas y cuentas</h1>
-    <p>
-      Tú debes: <strong class="mono neg">{{ deudaVisible | currency:'MXN':'symbol-narrow':'1.2-2' }}</strong>
+    <p class="cab-totales">
+      <span class="total-chip total-debo">
+        <small>Tú debes</small>
+        <strong class="mono neg">{{ deudaVisible | currency:'MXN':'symbol-narrow':'1.2-2' }}</strong>
+      </span>
       @if (meDebenTotal) {
-        · Te deben: <strong class="mono pos">{{ meDebenTotal | currency:'MXN':'symbol-narrow':'1.2-2' }}</strong>
+        <span class="total-chip total-deben">
+          <small>Te deben</small>
+          <strong class="mono pos">{{ meDebenTotal | currency:'MXN':'symbol-narrow':'1.2-2' }}</strong>
+        </span>
       }
     </p>
   </div>
-</section>
-
-@if (esMovil) {
   <button
     type="button"
     class="toggle-alta"
@@ -18,12 +21,12 @@
     (click)="toggleAltaNueva()"
     [attr.aria-expanded]="altaNuevaAbierta"
   >
-    <span>{{ altaNuevaAbierta ? 'Ocultar nueva cuenta' : 'Nueva cuenta' }}</span>
+    <span>{{ altaNuevaAbierta ? 'Ocultar nueva cuenta' : '+ Nueva cuenta' }}</span>
     <span class="chev" aria-hidden="true">{{ altaNuevaAbierta ? '▾' : '▸' }}</span>
   </button>
-}
+</section>
 
-@if (!esMovil || altaNuevaAbierta) {
+@if (altaNuevaAbierta) {
   <form class="alta" enterAvance (ngSubmit)="crearCuenta()">
     <label class="campo-nombre">Nombre
       <input
@@ -130,6 +133,14 @@
       <label class="campo-pago-dia">Pago
         <input type="text" inputmode="numeric" pattern="[0-9]*" [(ngModel)]="nuevaDiaLimite" (ngModelChange)="refrescarFormNuevaOk()" name="nuevaDiaLimite" placeholder="5" autocomplete="off" />
       </label>
+      @if (nuevaEsPrestamo) {
+        <label class="campo-frecuencia">Se paga
+          <select [(ngModel)]="nuevaFrecuencia" name="nuevaFrecuencia">
+            <option value="MENSUAL">Una vez al mes</option>
+            <option value="QUINCENAL">Cada quincena (mitad)</option>
+          </select>
+        </label>
+      }
       @if (nuevaEsTdcOTienda) {
         <label class="campo-limite">Límite crédito
           <div class="monto-wrap">
@@ -168,20 +179,31 @@
                   [class.saldada]="enCero(c)"
                 >
                   <a [routerLink]="linkCuenta(c)" (click)="alClicCuenta($event, c)">
-                    <strong>{{ c.nombre }}</strong>
+                    <span class="cuenta-top">
+                      <strong class="cuenta-nombre">{{ c.nombre }}</strong>
+                      <span class="mono cuenta-saldo">{{ c.saldoActual | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
+                    </span>
                     @if (esCreditoCompras(c) && c.bloqueada) {
                       <small class="meta-bloqueada">Bloqueada</small>
                     }
-                    @if (esConCalendario(c) && (c.diaCorte || c.diaLimitePago)) {
-                      <small class="meta-tdc">{{ textoCalendario(c.diaCorte, c.diaLimitePago) }}</small>
+                    @if (esConCalendario(c)) {
+                      @if ((c.diaCorte || c.diaLimitePago) || creditoDisponibleDe(c) != null) {
+                        <span class="cuenta-meta">
+                          @if (c.diaCorte || c.diaLimitePago) {
+                            <small class="meta-tdc">{{ textoCalendario(c.diaCorte, c.diaLimitePago) }}</small>
+                          }
+                          @if (esQuincenal(c)) {
+                            <small class="meta-tdc meta-quincenal">Quincenal</small>
+                          }
+                          @if (creditoDisponibleDe(c) != null) {
+                            <small class="meta-libre">Libre {{ creditoDisponibleDe(c) | currency:'MXN':'symbol-narrow':'1.0-0' }}</small>
+                          }
+                        </span>
+                      }
                     }
                     @if (tipCorteTdc(c); as tip) {
                       <small class="meta-corte">{{ tip }}</small>
                     }
-                    @if (esConCalendario(c) && creditoDisponibleDe(c) != null) {
-                      <small class="meta-libre">Libre {{ creditoDisponibleDe(c) | currency:'MXN':'symbol-narrow':'1.0-0' }}</small>
-                    }
-                    <span class="mono">{{ c.saldoActual | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
                   </a>
                 </li>
                 @if (esMovil && seleccionada?.id === c.id) {
@@ -209,9 +231,11 @@
           @for (c of meDebenPendientes; track c.id) {
             <li [id]="'cuenta-' + c.id" [class.activa]="seleccionada?.id === c.id">
               <a [routerLink]="linkCuenta(c)" (click)="alClicCuenta($event, c)">
-                <strong>{{ c.nombre }}</strong>
-                <small>{{ etiquetaTipo(c.tipo) }}</small>
-                <span class="mono pos">{{ c.saldoActual | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
+                <span class="cuenta-top">
+                  <strong class="cuenta-nombre">{{ c.nombre }}</strong>
+                  <span class="mono pos cuenta-saldo">{{ c.saldoActual | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
+                </span>
+                <small class="meta-tipo">{{ etiquetaTipo(c.tipo) }}</small>
               </a>
             </li>
             @if (esMovil && seleccionada?.id === c.id) {
@@ -234,12 +258,16 @@
             <li [id]="'cuenta-' + c.id" [class.activa]="seleccionada?.id === c.id" class="saldada">
               <div class="fila-cuenta">
                 <a [routerLink]="linkCuenta(c)" (click)="alClicCuenta($event, c)">
-                  <strong>{{ c.nombre }}</strong>
-                  <small>{{ etiquetaTipo(c.tipo) }}</small>
-                  @if (esConCalendario(c) && (c.diaCorte || c.diaLimitePago)) {
-                    <small class="meta-tdc">{{ textoCalendario(c.diaCorte, c.diaLimitePago) }}</small>
-                  }
-                  <span class="mono">{{ c.saldoActual | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
+                  <span class="cuenta-top">
+                    <strong class="cuenta-nombre">{{ c.nombre }}</strong>
+                    <span class="mono cuenta-saldo">{{ c.saldoActual | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
+                  </span>
+                  <span class="cuenta-meta">
+                    <small class="meta-tipo">{{ etiquetaTipo(c.tipo) }}</small>
+                    @if (esConCalendario(c) && (c.diaCorte || c.diaLimitePago)) {
+                      <small class="meta-tdc">{{ textoCalendario(c.diaCorte, c.diaLimitePago) }}</small>
+                    }
+                  </span>
                 </a>
                 @if (puedeQuitarDeLista(c)) {
                   <button type="button" class="icono peligro" (click)="eliminarCuenta(c)" title="Borrar" aria-label="Borrar">
@@ -704,6 +732,14 @@
                   <input type="text" inputmode="numeric" pattern="[0-9]*" [(ngModel)]="tdcEdit.diaLimitePago" name="diaLimite" placeholder="1–31" autocomplete="off" />
                 </label>
               </div>
+              @if (seleccionPrestamoRecibido) {
+                <label>Se paga
+                  <select [(ngModel)]="tdcEdit.frecuenciaPago" name="frecuenciaPagoMovil">
+                    <option value="MENSUAL">Una vez al mes</option>
+                    <option value="QUINCENAL">Cada quincena (mitad)</option>
+                  </select>
+                </label>
+              }
               <label>Límite de crédito
                 <div class="monto-wrap">
                   <span class="simbolo">$</span>
@@ -848,6 +884,14 @@
           <label>Pago
             <input type="text" inputmode="numeric" pattern="[0-9]*" [(ngModel)]="tdcEdit.diaLimitePago" name="diaLimite" placeholder="día 1–31" autocomplete="off" />
           </label>
+          @if (seleccionPrestamoRecibido) {
+            <label>Se paga
+              <select [(ngModel)]="tdcEdit.frecuenciaPago" name="frecuenciaPago">
+                <option value="MENSUAL">Una vez al mes</option>
+                <option value="QUINCENAL">Cada quincena (mitad)</option>
+              </select>
+            </label>
+          }
           <label>Límite de crédito
             <div class="monto-wrap">
               <span class="simbolo">$</span>

@@ -35,6 +35,7 @@
 </section>
 
 <section class="guia-tdc" [class.abierta]="guiaTdcAbierta" aria-label="Mejor tarjeta para comprar">
+  <div class="guia-tdc-cab">
   <button
     type="button"
     class="guia-tdc-toggle"
@@ -60,27 +61,48 @@
     </span>
     <span class="chev" aria-hidden="true">{{ guiaTdcAbierta ? '▾' : '▸' }}</span>
   </button>
+  </div>
   @if (guiaTdcAbierta) {
     <div class="guia-tdc-cuerpo">
       <div class="guia-tdc-filtros">
         <label>Fecha
           <input type="date" [(ngModel)]="guiaFecha" name="guiaFecha" [max]="hoy" (ngModelChange)="alCambiarGuiaFecha()" />
         </label>
-        <label class="campo-saldo">Monto (opcional)
-          <div class="monto-wrap">
-            <span class="simbolo">$</span>
-            <input
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              name="guiaMonto"
-              [ngModel]="guiaMonto"
-              (ngModelChange)="alEscribirGuiaMonto($event)"
-              (keydown)="soloMontoGuia($event)"
-              placeholder="Si sabes cuánto"
-            />
-          </div>
+        <label class="guia-motivo">Motivo (opcional)
+          <input
+            type="text"
+            autocomplete="off"
+            name="guiaMotivo"
+            [(ngModel)]="guiaMotivo"
+            placeholder="Cena, gasolina…"
+          />
         </label>
+        <div class="guia-monto-fila">
+          <label class="campo-saldo">Monto (opcional)
+            <div class="monto-wrap">
+              <span class="simbolo">$</span>
+              <input
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                name="guiaMonto"
+                [ngModel]="guiaMonto"
+                (ngModelChange)="alEscribirGuiaMonto($event)"
+                (keydown)="soloMontoGuia($event)"
+                placeholder="Si sabes cuánto"
+              />
+            </div>
+          </label>
+          <button
+            type="button"
+            class="guia-tdc-add"
+            [disabled]="!mejorTdcGuia"
+            (click)="agregarGastoConTdc(mejorTdcGuia?.cuenta?.id)"
+            [attr.aria-label]="mejorTdcGuia ? 'Agregar gasto con ' + mejorTdcGuia.cuenta.nombre : 'Agregar gasto'"
+          >
+            + Gasto
+          </button>
+        </div>
       </div>
       @if (recomendacionesGuia.length) {
         <div class="hint-tdc-recs guia-recs" role="list" aria-label="Tarjetas recomendadas">
@@ -126,7 +148,7 @@
   }
 </section>
 
-@if (esMovil) {
+@if (altaPlegable) {
   <button
     type="button"
     class="toggle-alta"
@@ -139,7 +161,7 @@
   </button>
 }
 
-@if (!esMovil || altaAbierta || editandoId) {
+@if (!altaPlegable || altaAbierta || editandoId) {
 <form class="alta" enterAvance (ngSubmit)="guardar()">
   <label class="campo-fecha">Fecha
     <input

@@ -261,38 +261,93 @@ label.campo-toggle {
   display: grid;
   gap: 0.3rem;
 }
-.pagos-prog li a {
+.fila-pago {
   display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 0.55rem;
-  align-items: baseline;
-  padding: 0.35rem 0.45rem;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "tit chip monto"
+    "sub chip monto";
+  column-gap: 0.65rem;
+  row-gap: 0.05rem;
+  align-items: center;
+  padding: 0.4rem 0.5rem;
   border-radius: 0.5rem;
   color: inherit;
   text-decoration: none;
 }
-.pagos-prog li.sin-link {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 0.55rem;
-  align-items: baseline;
-  padding: 0.35rem 0.45rem;
-}
-.pagos-prog li a:hover {
+a.fila-pago:hover {
   background: color-mix(in srgb, var(--acento) 8%, transparent);
 }
-.pagos-prog li strong {
+.fila-pago strong {
+  grid-area: tit;
   font-size: 0.9rem;
+  overflow-wrap: anywhere;
 }
-.pagos-prog li span:not(.mono) {
-  font-size: 0.82rem;
+.fila-pago .sub {
+  grid-area: sub;
+  font-size: 0.78rem;
   color: var(--texto-suave);
 }
-.pagos-prog li .mono {
+.fila-pago .chip-dias {
+  grid-area: chip;
+  justify-self: end;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid var(--linea);
+  color: var(--texto-suave);
+}
+.fila-pago .chip-dias.nivel-hoy {
+  color: #fff;
+  background: var(--peligro);
+  border-color: var(--peligro);
+}
+.fila-pago .chip-dias.nivel-urgente {
+  color: var(--peligro);
+  border-color: var(--peligro);
+  background: color-mix(in srgb, var(--peligro) 12%, transparent);
+}
+.fila-pago .chip-dias.nivel-pronto {
+  color: var(--acento-2, #e8a54b);
+  border-color: var(--acento-2, #e8a54b);
+  background: color-mix(in srgb, var(--acento-2, #e8a54b) 12%, transparent);
+}
+.fila-pago .chip-dias.nivel-pasado {
+  opacity: 0.7;
+  font-weight: 500;
+}
+.fila-pago .mono {
+  grid-area: monto;
   font-size: 0.88rem;
   font-weight: 700;
 }
-.pagos-prog .neg {
+
+.vence-pronto {
+  flex: 0 0 auto;
+  margin-bottom: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--acento-2, #e8a54b) 55%, var(--linea));
+  border-radius: 1rem;
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--acento-2, #e8a54b) 14%, transparent), transparent 55%),
+    var(--superficie);
+}
+.vence-pronto .seccion-tit {
+  margin: 0 0 0.4rem;
+  color: var(--acento-2, #e8a54b);
+}
+.vence-pronto ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.vence-pronto .neg {
+  color: var(--peligro);
+}.pagos-prog .neg {
   color: var(--peligro);
 }
 
@@ -510,8 +565,8 @@ button.cuota:hover {
       linear-gradient(160deg, color-mix(in srgb, var(--acento-2) 10%, transparent), transparent 45%),
       var(--superficie);
   }
-  .pagos-prog li a,
-  .pagos-prog li.sin-link {
+  .pagos-prog .fila-pago,
+  .vence-pronto .fila-pago {
     padding: 0.55rem 0.6rem;
     border-radius: 0.7rem;
     background: color-mix(in srgb, var(--superficie-2) 70%, transparent);
@@ -544,4 +599,21 @@ button.cuota:hover {
   .alta { padding: 0.55rem 0.7rem; }
   .totales article { padding: 0.4rem 0.65rem; }
   .totales strong { font-size: 1rem; }
+}
+
+/* Pagos cubiertos (ya abonaste a la tarjeta) */
+.pagos-prog li.cubierto .fila-pago {
+  opacity: 0.6;
+}
+.pagos-prog li.cubierto .fila-pago .mono {
+  text-decoration: line-through;
+}
+.fila-pago .chip-dias.nivel-cubierto {
+  color: var(--acento);
+  border-color: var(--acento);
+  background: color-mix(in srgb, var(--acento) 12%, transparent);
+}
+.badge.ligado {
+  color: var(--acento-2, #e8a54b);
+  border-color: color-mix(in srgb, var(--acento-2, #e8a54b) 55%, var(--linea));
 }

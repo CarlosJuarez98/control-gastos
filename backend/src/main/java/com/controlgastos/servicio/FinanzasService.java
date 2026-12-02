@@ -919,7 +919,19 @@ public class FinanzasService {
         cuenta.setMeses(null);
         cuenta.setPropietario(u);
         normalizarDatosTdc(cuenta, nueva);
+        // Pago quincenal solo aplica a préstamos recibidos; el resto es mensual (null).
+        cuenta.setFrecuenciaPago(esPrestamoRecibido(cuenta.getTipo()) && cuenta.isPagoQuincenal() ? "QUINCENAL" : null);
         Cuenta saved = cuentaRepository.save(cuenta);
+        if (!nueva && esPrestamoRecibido(saved.getTipo())) {
+            // Si cambió mensual/quincenal, el plan a meses ligado cambia su día de pago.
+            for (GastoMensual p : gastoMensualRepository.findByCuentaOrigenId(saved.getId())) {
+                Integer dia = saved.isPagoQuincenal() ? null : saved.getDiaLimitePago();
+                if (!Objects.equals(p.getDiaPago(), dia)) {
+                    p.setDiaPago(dia);
+                    gastoMensualRepository.save(p);
+                }
+            }
+        }
         if (nueva && inicialPrestamoOtorgado.compareTo(BigDecimal.ZERO) > 0) {
             // Tú prestas: CARGO resta del disponible.
             MovimientoCuenta mov = new MovimientoCuenta();
@@ -1009,7 +1021,8 @@ public class FinanzasService {
         plan.setMonto(cuota);
         plan.setMesesTotales(meses);
         plan.setMontoTotal(totalDeuda);
-        plan.setDiaPago(cuenta.getDiaLimitePago());
+        // Quincenal: sin día fijo para que el plan se reparta mitad en cada quincena.
+        plan.setDiaPago(cuenta.isPagoQuincenal() ? null : cuenta.getDiaLimitePago());
         plan.setPropietario(u);
         if (plan.getMesesRestantes() != null && plan.getMesesRestantes() == 0) {
             plan.setActivo(false);

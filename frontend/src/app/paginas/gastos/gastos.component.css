@@ -35,6 +35,38 @@
   overflow: hidden;
 }
 
+.guia-monto-fila {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.guia-monto-fila > label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.guia-tdc-add {
+  flex: 0 0 auto;
+  height: 2.65rem;
+  min-height: 2.65rem;
+  padding: 0 1rem;
+  border-radius: 0.65rem;
+  border: 1px solid var(--acento);
+  background: var(--acento);
+  color: #06241c;
+  font-weight: 800;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  transform: none;
+}
+
+.guia-tdc-add:disabled {
+  opacity: 0.5;
+}
+
 .guia-tdc-toggle {
   display: flex;
   width: 100%;
@@ -87,6 +119,22 @@
   font-size: 0.78rem;
   color: var(--texto-suave);
   min-width: 0;
+}
+
+/* Escritorio: Fecha · Motivo · Monto · + Gasto en una sola fila, campos compactos */
+@media (min-width: 721px) {
+  .guia-tdc-filtros {
+    grid-template-columns: 10.5rem 14rem 11rem auto;
+    justify-content: start;
+  }
+  .guia-monto-fila {
+    display: contents;
+  }
+  .guia-tdc-add {
+    height: 2.3rem;
+    min-height: 2.3rem;
+    padding: 0 0.9rem;
+  }
 }
 
 .guia-recs {
@@ -1089,5 +1137,28 @@ button:disabled { opacity: 0.65; cursor: not-allowed; transform: none; filter: n
   .totales .total-btn { padding: 0.4rem 0.65rem; }
   .totales strong {
     font-size: clamp(0.75rem, 2.8vw, 0.95rem);
+  }
+}
+
+/* Escritorio: la lista siempre conserva un alto util.
+   Si no cabe todo, la pagina completa se desplaza (como Mensuales). */
+@media (min-width: 721px) {
+  :host {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+  .lista-scroll {
+    min-height: 14rem;
+    overscroll-behavior-y: auto;
+  }
+}
+
+/* Ventana baja: un solo scroll para toda la pagina (sin barras anidadas) */
+@media (min-width: 721px) and (max-height: 900px) {
+  .lista-scroll {
+    flex: 0 0 auto;
+    overflow: visible;
+    min-height: unset;
   }
 }

@@ -3,7 +3,7 @@ import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../api.service';
-import { PagosQuincenaService } from '../../pagos-quincena.service';
+import { PagosQuincenaService, ProximoPago } from '../../pagos-quincena.service';
 import { Resumen } from '../../modelos';
 import { AlertDialogService } from '../../alert-dialog.service';
 import { AlertFeedback } from '../../alert-feedback';
@@ -30,6 +30,8 @@ export class ResumenComponent implements OnInit {
   cargando = false;
   /** A pagar en la quincena actual (fijos, cuotas, TDC de contado / deudas). */
   pagoEstaQuincena = 0;
+  /** Pagos que vencen hoy o en los próximos 3 días (recordatorio). */
+  proximos: ProximoPago[] = [];
   /** Mejor TDC para comprar hoy (sin registrar gasto). */
   mejorTdc: RecomendacionTdc | null = null;
 
@@ -120,9 +122,15 @@ export class ResumenComponent implements OnInit {
   }
 
   private cargarPagoQuincena(): void {
-    this.pagosQuincena.cargarTotales().subscribe({
-      next: (t) => (this.pagoEstaQuincena = t.esta),
-      error: () => (this.pagoEstaQuincena = 0),
+    this.pagosQuincena.cargarPanel().subscribe({
+      next: (p) => {
+        this.pagoEstaQuincena = p.totales.esta;
+        this.proximos = p.proximos;
+      },
+      error: () => {
+        this.pagoEstaQuincena = 0;
+        this.proximos = [];
+      },
     });
   }
 

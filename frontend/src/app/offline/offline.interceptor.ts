@@ -59,7 +59,7 @@ export const offlineInterceptor: HttpInterceptorFn = (req, next) => {
   if (esGetCacheable(url, method)) {
     const preferirLocal = offline.esOffline() || offline.pendientes() > 0;
     if (preferirLocal) {
-      return from(offline.leerCache(url)).pipe(
+      return from(offline.leerCacheODeLista(url)).pipe(
         switchMap((cached) => {
           if (cached !== undefined) {
             return of(new HttpResponse({ status: 200, body: cached, url: req.url }));
@@ -93,7 +93,7 @@ export const offlineInterceptor: HttpInterceptorFn = (req, next) => {
         if (!errorDeRed(err) && !(offline.esOffline() && err instanceof HttpErrorResponse)) {
           return throwError(() => err);
         }
-        return from(offline.leerCache(url)).pipe(
+        return from(offline.leerCacheODeLista(url)).pipe(
           switchMap((cached) => {
             if (cached !== undefined) {
               return of(new HttpResponse({ status: 200, body: cached, url: req.url }));

@@ -38,6 +38,13 @@ public class Cuenta {
     @Column(name = "DIA_LIMITE_PAGO")
     private Integer diaLimitePago;
 
+    /**
+     * Cómo se paga: null/MENSUAL = una vez al mes; QUINCENAL = dos pagos al mes
+     * (mitad cada quincena). Solo se usa en PRESTAMO.
+     */
+    @Column(name = "FRECUENCIA_PAGO", length = 10)
+    private String frecuenciaPago;
+
     /** Límite de crédito de la TDC. Null = sin capturar. */
     @Column(name = "LIMITE_CREDITO", precision = 14, scale = 2)
     private BigDecimal limiteCredito;
@@ -101,6 +108,14 @@ public class Cuenta {
     public void setDiaCorte(Integer diaCorte) { this.diaCorte = diaCorte; }
     public Integer getDiaLimitePago() { return diaLimitePago; }
     public void setDiaLimitePago(Integer diaLimitePago) { this.diaLimitePago = diaLimitePago; }
+    public String getFrecuenciaPago() { return frecuenciaPago; }
+    public void setFrecuenciaPago(String frecuenciaPago) { this.frecuenciaPago = frecuenciaPago; }
+
+    @Transient
+    public boolean isPagoQuincenal() {
+        return frecuenciaPago != null && "QUINCENAL".equalsIgnoreCase(frecuenciaPago.trim());
+    }
+
     public BigDecimal getLimiteCredito() { return limiteCredito; }
     public void setLimiteCredito(BigDecimal limiteCredito) { this.limiteCredito = limiteCredito; }
 

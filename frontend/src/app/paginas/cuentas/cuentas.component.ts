@@ -12,7 +12,7 @@ import { FechaCortaPipe, fechaHoyLocal } from '../../fecha.util';
 import { EnterAvanceDirective } from '../../enter-avance.directive';
 import { PaginadorComponent } from '../../compartido/paginador/paginador.component';
 import { EstadoPaginacion } from '../../compartido/paginar.util';
-import { formatoFechaCortaEs, desgloseSaldoTdc, etiquetaCortesPlanMeses } from '../../tdc-calendario.util';
+import { formatoFechaCortaEs, desgloseSaldoTdc, etiquetaCortesPlanMeses, esPagoQuincenal } from '../../tdc-calendario.util';
 import { scrollCampoEnVista } from '../../scroll-campo.util';
 
 @Component({
@@ -37,11 +37,14 @@ export class CuentasComponent implements OnInit, OnDestroy {
   nuevaDiaCorte = '';
   nuevaDiaLimite = '';
   nuevaLimite = '';
+  /** Alta PRESTAMO: MENSUAL o QUINCENAL. */
+  nuevaFrecuencia: 'MENSUAL' | 'QUINCENAL' = 'MENSUAL';
   /** Edición de corte / límite en el detalle. */
   tdcEdit = {
     diaCorte: '',
     diaLimitePago: '',
     limiteCredito: '',
+    frecuenciaPago: 'MENSUAL' as 'MENSUAL' | 'QUINCENAL',
   };
   guardandoTdc = false;
   guardandoBloqueo = false;
@@ -387,6 +390,11 @@ export class CuentasComponent implements OnInit, OnDestroy {
     return partes.join(' · ');
   }
 
+  /** Préstamo con pago quincenal (se muestra «Quincenal» en la lista). */
+  esQuincenal(c?: Cuenta | null): boolean {
+    return esPagoQuincenal(c);
+  }
+
   /** @deprecated alias */
   textoCalendarioTdc(
     diaCorte: number | string | null | undefined,
@@ -404,6 +412,7 @@ export class CuentasComponent implements OnInit, OnDestroy {
         c.limiteCredito != null && c.limiteCredito !== undefined
           ? formatDineroInput(String(c.limiteCredito))
           : '',
+      frecuenciaPago: esPagoQuincenal(c) ? 'QUINCENAL' : 'MENSUAL',
     };
   }
 
@@ -1216,6 +1225,7 @@ export class CuentasComponent implements OnInit, OnDestroy {
       meses: this.nuevaEsPrestamo ? meses : null,
       diaCorte: conCal ? this.parseDiaMes(this.nuevaDiaCorte) : null,
       diaLimitePago: conCal ? this.parseDiaMes(this.nuevaDiaLimite) : null,
+      frecuenciaPago: this.nuevaEsPrestamo && this.nuevaFrecuencia === 'QUINCENAL' ? 'QUINCENAL' : null,
       limiteCredito: this.nuevaEsTdcOTienda && this.nuevaLimite.trim()
         ? parseDinero(this.nuevaLimite)
         : null,
@@ -1229,6 +1239,7 @@ export class CuentasComponent implements OnInit, OnDestroy {
         this.nuevaDiaCorte = '';
         this.nuevaDiaLimite = '';
         this.nuevaLimite = '';
+        this.nuevaFrecuencia = 'MENSUAL';
         this.altaNuevaAbierta = false;
         this.refrescarFormNuevaOk();
         this.cargarCuentas();
@@ -1267,6 +1278,8 @@ export class CuentasComponent implements OnInit, OnDestroy {
       diaCorte,
       diaLimitePago: diaLimite,
       limiteCredito: limiteTxt ? parseDinero(limiteTxt) : null,
+      frecuenciaPago:
+        this.seleccionPrestamoRecibido && this.tdcEdit.frecuenciaPago === 'QUINCENAL' ? 'QUINCENAL' : null,
     };
     this.api.actualizarCuenta(this.seleccionada.id, body).subscribe({
       next: (c) => {

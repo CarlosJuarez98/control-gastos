@@ -15,6 +15,8 @@ export interface CalendarioTdc {
   quincenaPago: QuincenaPago;
   etiquetaQuincenaPago: string;
   etiquetaPagoCorta: string;
+  /** Fracción del saldo que toca en este pago (0.5 en deudas quincenales). Default 1. */
+  factorMonto?: number;
 }
 
 function aMedianoche(d: Date): Date {
@@ -560,7 +562,54 @@ export function desgloseSaldoTdc(
   };
 }
 
-/** Monto a considerar para “pagar esta quincena”: al corte si hay, si no el saldo. */
+/** Deuda con pago quincenal (dos pagos al mes, mitad cada uno). Solo préstamos. */
+export function esPagoQuincenal(cuenta: Pick<Cuenta, 'tipo' | 'frecuenciaPago'> | null | undefined): boolean {
+  return (cuenta?.tipo || '').toUpperCase() === 'PRESTAMO'
+    && (cuenta?.frecuenciaPago || '').toUpperCase() === 'QUINCENAL';
+}
+
+/**
+ * Próximos pagos de una deuda quincenal: cae un pago en cada quincena.
+ * Día base = día de pago capturado llevado a la 1ª quincena (p. ej. 20 → 5 y 20);
+ * sin día se usa 15 y fin de mes. Devuelve los dos pagos que siguen (esta quincena si aún no pasa).
+ */
+export function pagosQuincenalesDe(cuenta: Cuenta, hoy = new Date()): CalendarioTdc[] {
+  const h = aMedianoche(hoy);
+  const pagoRaw = Number(cuenta.diaLimitePago);
+  const tieneDia = Number.isFinite(pagoRaw) && pagoRaw >= 1 && pagoRaw <= 31;
+  const base = tieneDia ? (pagoRaw <= 15 ? pagoRaw : pagoRaw - 15) : 15;
+  const dias = tieneDia ? [base, base + 15] : [15, 31];
+  const msDia = 24 * 60 * 60 * 1000;
+  const fechas: Date[] = [];
+  for (let k = 0; k < 3 && fechas.length < 2; k++) {
+    const mes = new Date(h.getFullYear(), h.getMonth() + k, 1);
+    for (const d of dias) {
+      const f = fechaConDia(mes.getFullYear(), mes.getMonth(), d);
+      if (f.getTime() >= h.getTime() && fechas.length < 2) fechas.push(f);
+    }
+  }
+  return fechas.map((fechaPago) => {
+    const q = clasificarQuincenaPago(fechaPago, h);
+    return {
+      cuenta,
+      diaCorte: Number(cuenta.diaCorte) || 0,
+      diaLimitePago: fechaPago.getDate(),
+      fechaCorte: fechaPago,
+      fechaPago,
+      diasHastaPago: Math.max(0, Math.round((fechaPago.getTime() - h.getTime()) / msDia)),
+      ...q,
+      etiquetaPagoCorta: formatoFechaCortaEs(fechaPago),
+      factorMonto: 0.5,
+    };
+  });
+}
+
+/** Monto de un pago del calendario (mitad en deudas quincenales). */
+export function montoPagoCalendario(p: CalendarioTdc): number {
+  return Math.round(montoAPagarTdc(p.cuenta) * (p.factorMonto ?? 1) * 100) / 100;
+}
+
+/** Monto a considerar para "pagar esta quincena": al corte si hay, si no el saldo. */
 export function montoAPagarTdc(cuenta: Cuenta): number {
   if ((cuenta.tipo || '').toUpperCase() === 'TDC' && cuenta.saldoAlCorte != null) {
     return Math.max(0, Number(cuenta.saldoAlCorte) || 0);
@@ -741,11 +790,13 @@ export function pagosPorQuincena(cuentas: Cuenta[], hoy = new Date()): {
   for (const c of cuentas) {
     if (!esCuentaConCalendario(c)) continue;
     if (!(Number(c.saldoActual) > 0)) continue;
-    const vigente = proximoPagoPendiente(c, hoy);
-    if (!vigente) continue;
-    if (vigente.quincenaPago === 'esta') esta.push(vigente);
-    else if (vigente.quincenaPago === 'siguiente') siguiente.push(vigente);
-    else despues.push(vigente);
+    const pagos = esPagoQuincenal(c) ? pagosQuincenalesDe(c, hoy) : [proximoPagoPendiente(c, hoy)];
+    for (const vigente of pagos) {
+      if (!vigente) continue;
+      if (vigente.quincenaPago === 'esta') esta.push(vigente);
+      else if (vigente.quincenaPago === 'siguiente') siguiente.push(vigente);
+      else despues.push(vigente);
+    }
   }
   const byPago = (a: CalendarioTdc, b: CalendarioTdc) => a.fechaPago.getTime() - b.fechaPago.getTime();
   esta.sort(byPago);

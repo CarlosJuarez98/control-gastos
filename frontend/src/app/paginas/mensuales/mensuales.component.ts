@@ -1,5 +1,5 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { CurrencyPipe } from '@angular/common';
+import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../api.service';
@@ -12,7 +12,21 @@ import { formatDineroInput, parseDinero, soloMontoKey } from '../../dinero.util'
 import { EnterAvanceDirective } from '../../enter-avance.directive';
 import { PaginadorComponent } from '../../compartido/paginador/paginador.component';
 import { EstadoPaginacion } from '../../compartido/paginar.util';
-import { CalendarioTdc, calendarioCompraTdc, montoAPagarTdc, pagosPorQuincena } from '../../tdc-calendario.util';
+import {
+  CalendarioTdc,
+  calendarioCompraTdc,
+  fechaConDia,
+  montoPagoCalendario,
+  pagosPorQuincena,
+  proximaFechaDia,
+} from '../../tdc-calendario.util';
+import {
+  ChipPago,
+  CompraPagoRef,
+  chipPago,
+  indicesComprasCubiertas,
+  venceProntoEn,
+} from '../../pagos-urgencia.util';
 
 /**
  * Perfiles que de momento solo contemplan pagos de quincena
@@ -30,17 +44,42 @@ export interface CompraUnicaFila {
   monto: number;
   etiqueta: string;
   fechaPagoCorta: string;
+  fechaPago?: Date;
+  cuentaId?: number;
+  /** yyyy-MM-dd de la compra. */
+  fechaCompra?: string;
+  /** Ya abonaste a la tarjeta lo suficiente para cubrir esta compra. */
+  cubierto?: boolean;
+}
+
+/** Fila unificada de «Pagos programados» (fijo, cuota a meses, compra TDC o pago de cuenta). */
+export interface FilaPago {
+  clave: string;
+  titulo: string;
+  sub: string;
+  monto: number;
+  fecha: Date | null;
+  chip: ChipPago | null;
+  link: (string | number)[] | null;
+  /** Ya pagado (abono a la tarjeta): no suma ni avisa. */
+  cubierto?: boolean;
 }
 
 @Component({
   selector: 'app-mensuales',
   standalone: true,
-  imports: [FormsModule, CurrencyPipe, EnterAvanceDirective, RouterLink, PaginadorComponent],
+  imports: [FormsModule, CurrencyPipe, NgTemplateOutlet, EnterAvanceDirective, RouterLink, PaginadorComponent],
   templateUrl: './mensuales.component.html',
   styleUrl: './mensuales.component.css',
 })
 export class MensualesComponent implements OnInit, OnDestroy {
   items: GastoMensual[] = [];
+  /** «Pagos programados» unificados y ordenados por fecha. */
+  filasEsta: FilaPago[] = [];
+  filasSiguiente: FilaPago[] = [];
+  filasDespues: FilaPago[] = [];
+  /** Lo que vence hoy o en los próximos 3 días. */
+  venceProntoFilas: FilaPago[] = [];
   readonly pagFijos = new EstadoPaginacion();
   readonly pagMeses = new EstadoPaginacion();
   cuentas: Cuenta[] = [];
@@ -58,7 +97,9 @@ export class MensualesComponent implements OnInit, OnDestroy {
     falta: string;
     /** Día de pago opcional (1–31). */
     diaPago: string;
-  } = { motivo: '', monto: '', aMeses: false, falta: '', diaPago: '' };
+    /** quincenal = mitad en cada quincena; mensual = completo, una vez al mes (día obligatorio). */
+    frecuencia: 'quincenal' | 'mensual';
+  } = { motivo: '', monto: '', aMeses: false, falta: '', diaPago: '', frecuencia: 'quincenal' };
   editandoId: number | null = null;
   private readonly alerts = inject(AlertDialogService);
   private readonly _errorFb = new AlertFeedback(this.alerts, 'error');
@@ -180,15 +221,15 @@ export class MensualesComponent implements OnInit, OnDestroy {
   }
 
   get totalComprasUnicasEsta(): number {
-    return this.sumaMontos(this.comprasUnicas.esta);
+    return this.sumaMontos(this.comprasUnicas.esta.filter((c) => !c.cubierto));
   }
 
   get totalComprasUnicasSiguiente(): number {
-    return this.sumaMontos(this.comprasUnicas.siguiente);
+    return this.sumaMontos(this.comprasUnicas.siguiente.filter((c) => !c.cubierto));
   }
 
   get totalComprasUnicasDespues(): number {
-    return this.sumaMontos(this.comprasUnicas.despues);
+    return this.sumaMontos(this.comprasUnicas.despues.filter((c) => !c.cubierto));
   }
 
   /** Compromisos (fijos + a meses) repartidos en esta / la otra quincena. */
@@ -255,12 +296,12 @@ export class MensualesComponent implements OnInit, OnDestroy {
   }
 
   private sumaSaldos(lista: CalendarioTdc[]): number {
-    return Math.round(lista.reduce((a, p) => a + montoAPagarTdc(p.cuenta), 0) * 100) / 100;
+    return Math.round(lista.reduce((a, p) => a + montoPagoCalendario(p), 0) * 100) / 100;
   }
 
   /** Monto a mostrar en lista de pagos (al corte en TDC si aplica). */
   montoPagoCuenta(p: CalendarioTdc): number {
-    return montoAPagarTdc(p.cuenta);
+    return montoPagoCalendario(p);
   }
 
   private sumaMontos(lista: { monto: number }[]): number {
@@ -297,6 +338,8 @@ export class MensualesComponent implements OnInit, OnDestroy {
   private compromisosEnQuincena(cual: 'esta' | 'siguiente'): { g: GastoMensual; monto: number; etiqueta: string }[] {
     const out: { g: GastoMensual; monto: number; etiqueta: string }[] = [];
     for (const g of [...this.fijos, ...this.aMeses]) {
+      // Con flujo completo, el plan ligado a una deuda ya va dentro del pago de esa cuenta.
+      if (this.ligadoYaIncluido(g)) continue;
       const monto = this.montoEnQuincena(g, cual);
       if (monto <= 0) continue;
       out.push({ g, monto, etiqueta: this.etiquetaCompromiso(g) });
@@ -304,11 +347,24 @@ export class MensualesComponent implements OnInit, OnDestroy {
     return out;
   }
 
+  /** Plan a meses que nació de una TDC o de un préstamo (vive en Deudas). */
+  ligadoADeudas(g: GastoMensual): boolean {
+    return g.gastoOrigenId != null || g.cuentaOrigenId != null;
+  }
+
+  /**
+   * Perfiles con flujo completo (saldo de cada cuenta): la cuota de un plan ligado a Deudas
+   * ya va en el pago de la cuenta, así que no se suma otra vez.
+   */
+  ligadoYaIncluido(g: GastoMensual): boolean {
+    return !this.usaSoloComprasNuevas && this.ligadoADeudas(g);
+  }
+
   etiquetaCompromiso(g: GastoMensual): string {
     const base = this.esAMeses(g) ? 'A meses' : 'Fijo';
     const dia = g.diaPago != null ? Number(g.diaPago) : null;
-    if (dia != null && dia >= 1 && dia <= 31) return `${base} · pago día ${dia}`;
-    return `${base} · / quincena`;
+    if (dia != null && dia >= 1 && dia <= 31) return `${base} · mensual, día ${dia}`;
+    return `${base} · cada quincena (mitad)`;
   }
 
   parseDiaPago(v: string): number | null {
@@ -373,7 +429,10 @@ export class MensualesComponent implements OnInit, OnDestroy {
 
   cargar(): void {
     this.api.mensuales().subscribe({
-      next: (r) => (this.items = r),
+      next: (r) => {
+        this.items = r;
+        this.recalcularFilas();
+      },
       error: (e) => (this.error = e?.error?.error || 'Error al cargar'),
     });
   }
@@ -387,6 +446,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
       error: () => {
         this.cuentas = [];
         this.comprasUnicas = { esta: [], siguiente: [], despues: [] };
+        this.recalcularFilas();
       },
     });
   }
@@ -399,6 +459,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
   private cargarComprasUnicas(): void {
     if (!this.usaSoloComprasNuevas) {
       this.comprasUnicas = { esta: [], siguiente: [], despues: [] };
+      this.recalcularFilas();
       return;
     }
     const porId = new Map(this.cuentas.map((c) => [c.id!, c]));
@@ -423,17 +484,106 @@ export class MensualesComponent implements OnInit, OnDestroy {
             monto: Number(g.monto) || 0,
             etiqueta: `Pago único · ${cuenta.nombre} · ${cal.etiquetaPagoCorta}`,
             fechaPagoCorta: cal.etiquetaPagoCorta,
+            fechaPago: cal.fechaPago,
+            cuentaId: cuenta.id,
+            fechaCompra: (g.fecha || '').slice(0, 10),
           };
           if (cal.quincenaPago === 'esta') esta.push(fila);
           else if (cal.quincenaPago === 'siguiente') siguiente.push(fila);
           else despues.push(fila);
         }
+        this.marcarCubiertas([...esta, ...siguiente, ...despues]);
         this.comprasUnicas = { esta, siguiente, despues };
+        this.recalcularFilas();
       },
       error: () => {
         this.comprasUnicas = { esta: [], siguiente: [], despues: [] };
+        this.recalcularFilas();
       },
     });
+  }
+
+  /** Marca las compras que ya cubriste con abonos a la tarjeta (ciclo que se paga ahora). */
+  private marcarCubiertas(filas: CompraUnicaFila[]): void {
+    const abonado = new Map<number, number>();
+    for (const c of this.cuentas) {
+      if (c.id != null && Number(c.abonadoAlCorte) > 0) abonado.set(c.id, Number(c.abonadoAlCorte));
+    }
+    const refs: CompraPagoRef[] = [];
+    const idx: number[] = [];
+    filas.forEach((f, i) => {
+      if (f.cuentaId == null || !f.fechaPago || !f.fechaCompra) return;
+      refs.push({ cuentaId: f.cuentaId, fechaCompra: f.fechaCompra, fechaPago: f.fechaPago, monto: f.monto });
+      idx.push(i);
+    });
+    const cubiertos = indicesComprasCubiertas(refs, abonado);
+    cubiertos.forEach((k) => (filas[idx[k]].cubierto = true));
+  }
+
+  /**
+   * Arma las filas de «Pagos programados» (una sola lista por quincena, ordenada por fecha)
+   * y las que vencen en los próximos 3 días.
+   */
+  private recalcularFilas(): void {
+    const hoy = new Date();
+    const construir = (cual: 'esta' | 'siguiente' | 'despues'): FilaPago[] => {
+      const out: FilaPago[] = [];
+      if (cual !== 'despues') {
+        for (const c of this.compromisosEnQuincena(cual)) {
+          const dia = c.g.diaPago != null ? Number(c.g.diaPago) : null;
+          let fecha: Date | null = null;
+          if (dia != null && Number.isFinite(dia) && dia >= 1 && dia <= 31) {
+            fecha = cual === 'esta' ? fechaConDia(hoy.getFullYear(), hoy.getMonth(), dia) : proximaFechaDia(dia, hoy);
+          }
+          out.push({
+            clave: `m${c.g.id}`,
+            titulo: c.g.motivo,
+            sub: this.ligadoADeudas(c.g) ? `${c.etiqueta} · ligado a Deudas` : c.etiqueta,
+            monto: c.monto,
+            fecha,
+            chip: chipPago(fecha, hoy),
+            link: null,
+          });
+        }
+      }
+      this.comprasUnicas[cual].forEach((c, i) => {
+        const fecha = c.fechaPago ?? null;
+        out.push({
+          clave: `u${c.id ?? i}`,
+          titulo: c.motivo,
+          sub: c.etiqueta,
+          monto: c.monto,
+          fecha,
+          chip: c.cubierto ? { texto: 'Cubierto', nivel: 'cubierto' } : chipPago(fecha, hoy),
+          link: null,
+          cubierto: c.cubierto,
+        });
+      });
+      for (const p of this.pagosProgramados[cual]) {
+        const monto = this.montoPagoCuenta(p);
+        const cubierto = monto <= 0.005;
+        out.push({
+          clave: `c${p.cuenta.id}-${p.fechaPago.getTime()}`,
+          titulo: p.cuenta.nombre,
+          sub: `${this.etiquetaTipoCorto(p.cuenta.tipo)} · ${p.etiquetaPagoCorta}${p.factorMonto && p.factorMonto < 1 ? ' · quincenal (mitad)' : ''}`,
+          monto,
+          fecha: p.fechaPago,
+          chip: cubierto ? { texto: 'Cubierto', nivel: 'cubierto' } : chipPago(p.fechaPago, hoy),
+          link: ['/cuentas', p.cuenta.id!],
+          cubierto,
+        });
+      }
+      const t = (f: FilaPago) => (f.fecha ? f.fecha.getTime() : Number.MAX_SAFE_INTEGER);
+      return out.sort((a, b) => t(a) - t(b));
+    };
+    this.filasEsta = construir('esta');
+    this.filasSiguiente = construir('siguiente');
+    this.filasDespues = construir('despues');
+    const t = (f: FilaPago) => (f.fecha ? f.fecha.getTime() : Number.MAX_SAFE_INTEGER);
+    this.venceProntoFilas = [...this.filasEsta, ...this.filasSiguiente]
+      .filter((f) => !f.cubierto && venceProntoEn(f.fecha, 3, hoy))
+      .sort((a, b) => t(a) - t(b));
+    this.cdr.markForCheck();
   }
 
   soloMonto(ev: KeyboardEvent): void {
@@ -462,6 +612,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
         ? formatDineroInput(String(this.restanteDe(g)))
         : '',
       diaPago: g.diaPago != null ? String(g.diaPago) : '',
+      frecuencia: g.diaPago != null ? 'mensual' : 'quincenal',
     };
     this.error = '';
     this.ok = '';
@@ -474,7 +625,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
 
   cancelarEdicion(): void {
     this.editandoId = null;
-    this.form = { motivo: '', monto: '', aMeses: false, falta: '', diaPago: '' };
+    this.form = { motivo: '', monto: '', aMeses: false, falta: '', diaPago: '', frecuencia: 'quincenal' };
     this.error = '';
     if (this.esMovil) this.altaAbierta = false;
     this.refrescarFormOk();
@@ -502,9 +653,8 @@ export class MensualesComponent implements OnInit, OnDestroy {
         return;
       }
     }
-    const diaTxt = (this.form.diaPago || '').trim();
-    if (diaTxt) {
-      const d = this.parseDiaPago(diaTxt);
+    if (this.form.frecuencia === 'mensual') {
+      const d = this.parseDiaPago((this.form.diaPago || '').trim());
       if (d == null) {
         this.formOk = false;
         return;
@@ -522,12 +672,11 @@ export class MensualesComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const diaPagoTxt = this.form.diaPago.trim();
     let diaPago: number | null = null;
-    if (diaPagoTxt) {
-      diaPago = this.parseDiaPago(diaPagoTxt);
+    if (this.form.frecuencia === 'mensual') {
+      diaPago = this.parseDiaPago(this.form.diaPago.trim());
       if (diaPago == null) {
-        this.error = 'El día de pago debe ser entre 1 y 31';
+        this.error = 'Si se paga una vez al mes, indica el día de pago (1 a 31)';
         return;
       }
     }

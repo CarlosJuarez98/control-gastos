@@ -3,7 +3,8 @@ import { Observable, forkJoin, map, of } from 'rxjs';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { Cuenta, Gasto, GastoMensual } from './modelos';
-import { calendarioCompraTdc, montoAPagarTdc, pagosPorQuincena } from './tdc-calendario.util';
+import { calendarioCompraTdc, montoPagoCalendario, pagosPorQuincena, proximaFechaDia } from './tdc-calendario.util';
+import { ChipPago, CompraPagoRef, chipPago, indicesComprasCubiertas, venceProntoEn } from './pagos-urgencia.util';
 
 /** Perfiles que solo contemplan compras TDC nuevas (no deuda histórica). */
 const CALENDARIO_SOLO_COMPRAS_NUEVAS = new Set(['carlos']);
@@ -12,6 +13,21 @@ const CALENDARIO_COMPRAS_DESDE = '2026-09-10';
 export interface TotalesQuincena {
   esta: number;
   siguiente: number;
+}
+
+/** Pago que vence hoy o en los próximos días (recordatorio). */
+export interface ProximoPago {
+  titulo: string;
+  sub: string;
+  monto: number;
+  fecha: Date;
+  chip: ChipPago;
+  link: (string | number)[] | null;
+}
+
+export interface PanelPagos {
+  totales: TotalesQuincena;
+  proximos: ProximoPago[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -38,6 +54,70 @@ export class PagosQuincenaService {
     );
   }
 
+  /** Totales de la quincena + pagos que vencen en los próximos dentroDe días (una sola carga). */
+  cargarPanel(dentroDe = 3): Observable<PanelPagos> {
+    const soloNuevas = this.usaSoloComprasNuevas();
+    return forkJoin({
+      mensuales: this.api.mensuales(),
+      cuentas: this.api.cuentas(),
+      gastos: soloNuevas ? this.api.gastos(CALENDARIO_COMPRAS_DESDE) : of([] as Gasto[]),
+    }).pipe(
+      map(({ mensuales, cuentas, gastos }) => ({
+        totales: this.calcular(mensuales, cuentas, gastos, soloNuevas),
+        proximos: this.calcularProximos(mensuales, cuentas, gastos, soloNuevas, dentroDe),
+      })),
+    );
+  }
+
+  private calcularProximos(
+    mensuales: GastoMensual[],
+    cuentas: Cuenta[],
+    gastos: Gasto[],
+    soloComprasNuevas: boolean,
+    dentroDe: number,
+  ): ProximoPago[] {
+    const hoy = new Date();
+    const out: ProximoPago[] = [];
+    const agregar = (
+      titulo: string,
+      sub: string,
+      monto: number,
+      fecha: Date,
+      link: (string | number)[] | null,
+    ): void => {
+      if (!venceProntoEn(fecha, dentroDe, hoy)) return;
+      const chip = chipPago(fecha, hoy);
+      if (chip) out.push({ titulo, sub, monto, fecha, chip, link });
+    };
+
+    for (const g of mensuales) {
+      if (g.activo === false) continue;
+      if (!soloComprasNuevas && this.ligadoADeudas(g)) continue; // ya va en el pago de su cuenta
+      const dia = g.diaPago != null ? Number(g.diaPago) : null;
+      if (dia == null || !Number.isFinite(dia) || dia < 1 || dia > 31) continue;
+      const aMeses = !!(g.aMeses || (g.mesesTotales != null && g.mesesTotales > 1));
+      const monto = Number(aMeses ? (g.montoCuotaActual ?? g.monto) : g.monto) || 0;
+      if (monto <= 0) continue;
+      agregar(g.motivo, aMeses ? 'A meses' : 'Fijo', monto, proximaFechaDia(dia, hoy), null);
+    }
+
+    if (soloComprasNuevas) {
+      for (const c of this.comprasUnicas(cuentas, gastos)) {
+        if (c.cubierto) continue;
+        agregar(c.titulo, `Pago único · ${c.cuentaNombre}`, c.monto, c.fechaPago, null);
+      }
+    } else {
+      const pagos = pagosPorQuincena(cuentas, hoy);
+      for (const p of [...pagos.esta, ...pagos.siguiente, ...pagos.despues]) {
+        const monto = montoPagoCalendario(p);
+        if (monto <= 0.005) continue; // ya cubierto
+        agregar(p.cuenta.nombre, p.cuenta.tipo || '', monto, p.fechaPago, ['/cuentas', p.cuenta.id!]);
+      }
+    }
+
+    return out.sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
+  }
+
   private calcular(
     mensuales: GastoMensual[],
     cuentas: Cuenta[],
@@ -49,29 +129,21 @@ export class PagosQuincenaService {
 
     for (const g of mensuales) {
       if (g.activo === false) continue;
+      if (!soloComprasNuevas && this.ligadoADeudas(g)) continue; // ya va en el pago de su cuenta
       esta += this.montoCompromisoEnQuincena(g, 'esta');
       siguiente += this.montoCompromisoEnQuincena(g, 'siguiente');
     }
 
     if (soloComprasNuevas) {
-      const porId = new Map(cuentas.filter((c) => c.id != null).map((c) => [c.id!, c]));
-      for (const g of gastos) {
-        if ((g.formaPago || '').toUpperCase() !== 'TARJETA') continue;
-        if (g.meses != null && Number(g.meses) > 1) continue;
-        const id = g.cuentaId ?? g.cuenta?.id;
-        if (id == null) continue;
-        const cuenta = porId.get(id) || g.cuenta;
-        if (!cuenta) continue;
-        const cal = calendarioCompraTdc(cuenta, g.fecha);
-        if (!cal) continue;
-        const monto = Number(g.monto) || 0;
-        if (cal.quincenaPago === 'esta') esta += monto;
-        else if (cal.quincenaPago === 'siguiente') siguiente += monto;
+      for (const c of this.comprasUnicas(cuentas, gastos)) {
+        if (c.cubierto) continue;
+        if (c.quincena === 'esta') esta += c.monto;
+        else if (c.quincena === 'siguiente') siguiente += c.monto;
       }
     } else {
       const pagos = pagosPorQuincena(cuentas);
-      for (const p of pagos.esta) esta += montoAPagarTdc(p.cuenta);
-      for (const p of pagos.siguiente) siguiente += montoAPagarTdc(p.cuenta);
+      for (const p of pagos.esta) esta += montoPagoCalendario(p);
+      for (const p of pagos.siguiente) siguiente += montoPagoCalendario(p);
     }
 
     return {
@@ -80,12 +152,71 @@ export class PagosQuincenaService {
     };
   }
 
+  /** Plan a meses que nació de una TDC o de un préstamo (vive en Deudas). */
+  private ligadoADeudas(g: GastoMensual): boolean {
+    return g.gastoOrigenId != null || g.cuentaOrigenId != null;
+  }
+
+  /**
+   * Compras TDC de contado (no a meses) con su pago único.
+   * cubierto = ya abonaste a la tarjeta lo suficiente para ese ciclo.
+   */
+  private comprasUnicas(
+    cuentas: Cuenta[],
+    gastos: Gasto[],
+  ): {
+    titulo: string;
+    cuentaNombre: string;
+    monto: number;
+    fechaPago: Date;
+    quincena: 'esta' | 'siguiente' | 'despues';
+    cubierto: boolean;
+  }[] {
+    const porId = new Map(cuentas.filter((c) => c.id != null).map((c) => [c.id!, c]));
+    const filas: {
+      titulo: string;
+      cuentaNombre: string;
+      monto: number;
+      fechaPago: Date;
+      quincena: 'esta' | 'siguiente' | 'despues';
+      cubierto: boolean;
+    }[] = [];
+    const refs: CompraPagoRef[] = [];
+    for (const g of gastos) {
+      if ((g.formaPago || '').toUpperCase() !== 'TARJETA') continue;
+      if (g.meses != null && Number(g.meses) > 1) continue;
+      const id = g.cuentaId ?? g.cuenta?.id;
+      if (id == null) continue;
+      const cuenta = porId.get(id) || g.cuenta;
+      if (!cuenta) continue;
+      const cal = calendarioCompraTdc(cuenta, g.fecha);
+      if (!cal) continue;
+      const monto = Number(g.monto) || 0;
+      filas.push({
+        titulo: g.motivo || g.categoria || 'Compra TDC',
+        cuentaNombre: cuenta.nombre || 'TDC',
+        monto,
+        fechaPago: cal.fechaPago,
+        quincena: cal.quincenaPago,
+        cubierto: false,
+      });
+      refs.push({ cuentaId: id, fechaCompra: (g.fecha || '').slice(0, 10), fechaPago: cal.fechaPago, monto });
+    }
+    const abonado = new Map<number, number>();
+    for (const c of cuentas) {
+      if (c.id != null && Number(c.abonadoAlCorte) > 0) abonado.set(c.id, Number(c.abonadoAlCorte));
+    }
+    indicesComprasCubiertas(refs, abonado).forEach((i) => (filas[i].cubierto = true));
+    return filas;
+  }
+
   private quincenaActual(): 1 | 2 {
     return new Date().getDate() <= 15 ? 1 : 2;
   }
 
   private montoCompromisoEnQuincena(g: GastoMensual, cual: 'esta' | 'siguiente'): number {
-    const monto = Number(g.monto) || 0;
+    const aMeses = !!(g.aMeses || (g.mesesTotales != null && g.mesesTotales > 1));
+    const monto = Number(aMeses ? (g.montoCuotaActual ?? g.monto) : g.monto) || 0;
     if (monto <= 0) return 0;
     const dia = g.diaPago != null ? Number(g.diaPago) : null;
     if (dia == null || !Number.isFinite(dia) || dia < 1 || dia > 31) {
