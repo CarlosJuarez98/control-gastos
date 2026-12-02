@@ -59,15 +59,15 @@
             <span>
               {{ a.concepto }} · {{ a.tdcNombre }} ·
               te deben {{ a.pendiente | currency:'MXN':'symbol-narrow':moneyDigits }}
-              @if ((a.dias ?? 0) < 0) {
-                · límite pasó hace {{ -(a.dias ?? 0) }} {{ -(a.dias ?? 0) === 1 ? 'día' : 'días' }}
-              } @else if ((a.dias ?? 0) === 0) {
+              @if (a.dias < 0) {
+                · límite pasó hace {{ -a.dias }} {{ -a.dias === 1 ? 'día' : 'días' }}
+              } @else if (a.dias === 0) {
                 · límite hoy
               } @else {
                 · paga antes del {{ formatFechaCorta(a.fechaLimitePago) }}
                 ({{ a.dias }}d)
               }
-              @if (a.deudores?.length) {
+              @if (a.deudores.length) {
                 · {{ a.deudores.join(', ') }}
               }
             </span>
@@ -111,7 +111,7 @@
                   Anticipo
                 }
               </p>
-              @if (c.deudores?.length) {
+              @if (c.deudores.length) {
                 <ul class="card-deudores">
                   @for (d of c.deudores; track d) {
                     <li>{{ d }}</li>
@@ -134,7 +134,7 @@
               <p class="card-meta">
                 {{ t.gastos }} {{ t.gastos === 1 ? 'cargo' : 'cargos' }} compartido{{ t.gastos === 1 ? '' : 's' }}
               </p>
-              @if (t.conceptos?.length) {
+              @if (t.conceptos.length) {
                 <ul class="card-deudores">
                   @for (n of t.conceptos; track n) {
                     <li>{{ n }}</li>

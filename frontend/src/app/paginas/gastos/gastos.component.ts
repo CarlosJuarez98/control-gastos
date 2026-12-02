@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, inject } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
@@ -100,6 +100,7 @@ export class GastosComponent implements OnInit, OnDestroy {
   /** total = todas las quincenas; quincena = solo la actual. */
   vista: 'total' | 'quincena' = 'quincena';
   private readonly alerts = inject(AlertDialogService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly _errorFb = new AlertFeedback(this.alerts, 'error');
   get error(): string {
     return this._errorFb.valor;
@@ -195,9 +196,26 @@ export class GastosComponent implements OnInit, OnDestroy {
 
     // Limpia la URL (un refresh no debe repetir el atajo).
     void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
-    setTimeout(() => {
-      document.querySelector('.guia-tdc')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    }, 300);
+    setTimeout(() => this.irA('.guia-tdc'), 300);
+  }
+
+  /**
+   * Desplaza solo el contenedor de esta pantalla (:host). `scrollIntoView` movía
+   * también los ancestros con overflow:hidden (shell/body) y la pantalla se «subía».
+   */
+  private irA(selector: string): void {
+    const host = this.host.nativeElement;
+    const el = host.querySelector<HTMLElement>(selector);
+    if (!el) return;
+    // Deshace cualquier desplazamiento previo de los ancestros.
+    for (let p: HTMLElement | null = host.parentElement; p; p = p.parentElement) {
+      if (p.scrollTop !== 0) p.scrollTop = 0;
+    }
+    if (document.scrollingElement && document.scrollingElement.scrollTop !== 0) {
+      document.scrollingElement.scrollTop = 0;
+    }
+    const top = el.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop;
+    host.scrollTo({ top: Math.max(0, top - 8), behavior: 'smooth' });
   }
 
   /**
@@ -225,7 +243,7 @@ export class GastosComponent implements OnInit, OnDestroy {
     this.actualizarGuiaTdc();
     this.cdr.markForCheck();
     setTimeout(() => {
-      document.querySelector('form.alta')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      this.irA('form.alta');
       if (!this.esMovil) this.enfocarMonto();
     }, 200);
   }
@@ -779,7 +797,7 @@ export class GastosComponent implements OnInit, OnDestroy {
     this.cargarTarjetas(false);
     this.cdr.markForCheck();
     queueMicrotask(() => {
-      document.querySelector<HTMLElement>('form.alta')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      this.irA('form.alta');
     });
   }
 

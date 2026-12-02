@@ -11,5 +11,5 @@ alwaysApply: false
 - Reutiliza utilidades existentes, no las dupliques: `fecha.util` (`fechaHoyLocal`, `FechaCortaPipe`), `dinero.util` (`parseDinero`, `formatDinero*`), `tdc-calendario.util` / `pagos-urgencia.util`, `compartido/paginar.util` + `reparto-enteros.util`. Formato de fecha corto `08-sep-2026` vía `FechaCortaPipe`.
 - Offline/PWA vive en `offline/` (`offline-db.ts` IndexedDB, `offline.interceptor.ts`, `offline.service.ts`); el `ServiceWorker` solo en prod (`enabled: !isDevMode()`).
 - Tipos: `tsconfig` con `strict`/`strictTemplates: true` — no relajes con `any` o `!` sin justificación; respeta `noPropertyAccessFromIndexSignature` y `noImplicitReturns`.
-- CSS: colocada, evita romper budgets de `angular.json` (`initial 500kB/1MB`, `anyComponentStyle 12kB/28kB`); móvil con breakpoint `860px` y contención de scroll del host ya establecida (no pongas scroll global).
+- CSS: colocada, evita romper budgets de `angular.json` (`initial 1MB/1.5MB`, `anyComponentStyle 32kB/48kB`); móvil con breakpoint `860px` y contención de scroll del host ya establecida (no pongas scroll global).
 - Tests: Jasmine/Karma colocados (`*.spec.ts`, ej. `tdc-calendario.util.spec.ts`, `reparto-enteros.util.spec.ts`); corre `npm test` en `frontend/`.

@@ -214,7 +214,7 @@
       <h2>Deudas principales</h2>
       <a class="ver-todas" routerLink="/cuentas">Ver todas →</a>
     </div>
-    @if (!data.topCuentas?.length) {
+    @if (!data.topCuentas.length) {
       <p class="vacio">Sin deudas pendientes.</p>
     } @else {
       <ul class="barras-h">
@@ -238,7 +238,7 @@
       <h2>Prestamista</h2>
       <a class="ver-todas" routerLink="/cuentas" fragment="prestamistas">Ver todas →</a>
     </div>
-    @if (!data.prestamistas?.length) {
+    @if (!data.prestamistas.length) {
       <p class="vacio">Nadie te debe por ahora.</p>
     } @else {
       <ul class="barras-h">
