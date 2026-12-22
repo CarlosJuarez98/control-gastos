@@ -61,14 +61,27 @@ export interface CompraPagoRef {
   monto: number;
 }
 
+function claveDia(d: Date): number {
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
+
+export interface CubrirComprasOpts {
+  hoy?: Date;
+  /** Pago del corte que se cubre ahora, por cuenta. */
+  pagoCicloPorCuenta?: Map<number, Date>;
+  /** Cuentas cuyo estado de cuenta de este ciclo ya quedó en 0. */
+  cicloCubiertoPorCuenta?: Set<number>;
+}
+
 /**
  * Reparte los abonos que ya hiciste a cada tarjeta (ciclo que se paga ahora) entre sus compras
  * de contado, de la más antigua a la más nueva. Devuelve los índices que quedan cubiertos.
- * Solo cuenta el pago más próximo de cada tarjeta; las compras de ciclos posteriores no se cubren.
+ * No usa ciclos anteriores: el abono de este corte no se gasta en compras ya pagadas meses atrás.
  */
 export function indicesComprasCubiertas(
   compras: CompraPagoRef[],
   abonadoPorCuenta: Map<number, number>,
+  opts?: CubrirComprasOpts,
 ): Set<number> {
   const out = new Set<number>();
   const porCuenta = new Map<number, number[]>();
@@ -77,13 +90,22 @@ export function indicesComprasCubiertas(
     if (l) l.push(i);
     else porCuenta.set(c.cuentaId, [i]);
   });
+  const hoy = opts?.hoy ?? new Date();
   for (const [cuentaId, idxs] of porCuenta) {
+    const pagoCiclo = opts?.pagoCicloPorCuenta?.get(cuentaId);
+    const claveCiclo = pagoCiclo
+      ? claveDia(pagoCiclo)
+      : clavePagoCicloVigente(idxs.map((i) => compras[i].fechaPago), hoy);
+    if (claveCiclo == null) continue;
+    const ciclo = idxs
+      .filter((i) => claveDia(compras[i].fechaPago) === claveCiclo)
+      .sort((a, b) => compras[a].fechaCompra.localeCompare(compras[b].fechaCompra) || a - b);
+    if (opts?.cicloCubiertoPorCuenta?.has(cuentaId)) {
+      ciclo.forEach((i) => out.add(i));
+      continue;
+    }
     let restante = abonadoPorCuenta.get(cuentaId) ?? 0;
     if (!(restante > 0.005)) continue;
-    const primerPago = Math.min(...idxs.map((i) => compras[i].fechaPago.getTime()));
-    const ciclo = idxs
-      .filter((i) => compras[i].fechaPago.getTime() === primerPago)
-      .sort((a, b) => compras[a].fechaCompra.localeCompare(compras[b].fechaCompra) || a - b);
     for (const i of ciclo) {
       if (restante + 0.005 < compras[i].monto) break;
       out.add(i);
@@ -91,4 +113,14 @@ export function indicesComprasCubiertas(
     }
   }
   return out;
+}
+
+/** Si el pago de este ciclo ya pasó y no hay fecha de cuenta, usa el más reciente; si no, el próximo. */
+function clavePagoCicloVigente(fechas: Date[], hoy: Date): number | null {
+  if (!fechas.length) return null;
+  const h = claveDia(hoy);
+  const claves = [...new Set(fechas.map(claveDia))].sort((a, b) => a - b);
+  const futuros = claves.filter((k) => k >= h);
+  if (futuros.length) return futuros[0];
+  return claves[claves.length - 1];
 }

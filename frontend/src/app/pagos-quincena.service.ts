@@ -3,7 +3,7 @@ import { Observable, forkJoin, map, of } from 'rxjs';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { Cuenta, Gasto, GastoMensual } from './modelos';
-import { calendarioCompraTdc, montoPagoCalendario, pagosPorQuincena, proximaFechaDia } from './tdc-calendario.util';
+import { calendarioCompraTdc, fechaPagoCicloAPagar, montoPagoCalendario, pagosPorQuincena, proximaFechaDia } from './tdc-calendario.util';
 import { ChipPago, CompraPagoRef, chipPago, cuentaPagoCubierto, indicesComprasCubiertas, venceProntoEn } from './pagos-urgencia.util';
 
 /** Perfiles que solo contemplan compras TDC nuevas (no deuda histórica). */
@@ -217,10 +217,17 @@ export class PagosQuincenaService {
       refs.push({ cuentaId: id, fechaCompra: (g.fecha || '').slice(0, 10), fechaPago: cal.fechaPago, monto });
     }
     const abonado = new Map<number, number>();
+    const pagoCicloPorCuenta = new Map<number, Date>();
+    const cicloCubiertoPorCuenta = new Set<number>();
     for (const c of cuentas) {
-      if (c.id != null && Number(c.abonadoAlCorte) > 0) abonado.set(c.id, Number(c.abonadoAlCorte));
+      if (c.id == null) continue;
+      if (Number(c.abonadoAlCorte) > 0) abonado.set(c.id, Number(c.abonadoAlCorte));
+      const pagoCiclo = fechaPagoCicloAPagar(c);
+      if (pagoCiclo) pagoCicloPorCuenta.set(c.id, pagoCiclo);
+      if (cuentaPagoCubierto(c)) cicloCubiertoPorCuenta.add(c.id);
     }
-    indicesComprasCubiertas(refs, abonado).forEach((i) => (filas[i].cubierto = true));
+    indicesComprasCubiertas(refs, abonado, { pagoCicloPorCuenta, cicloCubiertoPorCuenta })
+      .forEach((i) => (filas[i].cubierto = true));
     return filas;
   }
 

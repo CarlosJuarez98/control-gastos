@@ -16,6 +16,7 @@ import {
   CalendarioTdc,
   calendarioCompraTdc,
   fechaConDia,
+  fechaPagoCicloAPagar,
   montoPagoCalendario,
   pagosPorQuincena,
   proximaFechaDia,
@@ -523,8 +524,14 @@ export class MensualesComponent implements OnInit, OnDestroy {
   /** Marca las compras que ya cubriste con abonos a la tarjeta (ciclo que se paga ahora). */
   private marcarCubiertas(filas: CompraUnicaFila[]): void {
     const abonado = new Map<number, number>();
+    const pagoCicloPorCuenta = new Map<number, Date>();
+    const cicloCubiertoPorCuenta = new Set<number>();
     for (const c of this.cuentas) {
-      if (c.id != null && Number(c.abonadoAlCorte) > 0) abonado.set(c.id, Number(c.abonadoAlCorte));
+      if (c.id == null) continue;
+      if (Number(c.abonadoAlCorte) > 0) abonado.set(c.id, Number(c.abonadoAlCorte));
+      const pagoCiclo = fechaPagoCicloAPagar(c);
+      if (pagoCiclo) pagoCicloPorCuenta.set(c.id, pagoCiclo);
+      if (cuentaPagoCubierto(c)) cicloCubiertoPorCuenta.add(c.id);
     }
     const refs: CompraPagoRef[] = [];
     const idx: number[] = [];
@@ -533,7 +540,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
       refs.push({ cuentaId: f.cuentaId, fechaCompra: f.fechaCompra, fechaPago: f.fechaPago, monto: f.monto });
       idx.push(i);
     });
-    const cubiertos = indicesComprasCubiertas(refs, abonado);
+    const cubiertos = indicesComprasCubiertas(refs, abonado, { pagoCicloPorCuenta, cicloCubiertoPorCuenta });
     cubiertos.forEach((k) => (filas[idx[k]].cubierto = true));
   }
 

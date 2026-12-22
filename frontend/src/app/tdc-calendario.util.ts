@@ -417,6 +417,17 @@ export function proximoPagoPendiente(cuenta: Cuenta, hoy = new Date()): Calendar
   };
 }
 
+/** Pago del estado de cuenta que toca cubrir ahora (el del último corte cerrado). */
+export function fechaPagoCicloAPagar(
+  cuenta: Pick<Cuenta, 'diaCorte' | 'diaLimitePago' | 'fechaCorteReal'>,
+  hoy = new Date(),
+): Date | null {
+  const corte = ultimoCorteCerrado(cuenta, hoy);
+  const pago = Number(cuenta.diaLimitePago);
+  if (!corte || !Number.isFinite(pago) || pago < 1 || pago > 31) return null;
+  return fechaDiaDespuesDe(pago, corte);
+}
+
 /** Último día de corte ya cerrado (≤ hoy). Null si no hay día de corte. */
 export function ultimoCorteCerrado(
   cuenta: Pick<Cuenta, 'diaCorte' | 'fechaCorteReal'>,
