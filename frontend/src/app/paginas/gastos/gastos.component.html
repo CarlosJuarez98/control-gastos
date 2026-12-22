@@ -133,7 +133,7 @@
                 }
               </span>
               @if (rec.creditoDisponible != null) {
-                <span class="rec-libre">{{ rec.creditoDisponible | currency:'MXN':'symbol-narrow':'1.0-0' }}</span>
+                <span class="rec-libre">Libre {{ rec.creditoDisponible | currency:'MXN':'symbol-narrow':'1.0-0' }}</span>
               }
               @if (i === 0 && rec.usable) {
                 <span class="rec-ok" aria-label="Mejor opción">✓</span>
@@ -255,7 +255,7 @@
                 }
               </span>
               @if (rec.creditoDisponible != null) {
-                <span class="rec-libre">{{ rec.creditoDisponible | currency:'MXN':'symbol-narrow':'1.0-0' }}</span>
+                <span class="rec-libre">Libre {{ rec.creditoDisponible | currency:'MXN':'symbol-narrow':'1.0-0' }}</span>
               }
               @if (form.cuentaId === rec.cuenta.id) {
                 <span class="rec-ok" aria-label="Elegida">✓</span>

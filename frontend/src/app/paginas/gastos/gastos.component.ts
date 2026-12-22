@@ -15,6 +15,7 @@ import { PaginadorComponent } from '../../compartido/paginador/paginador.compone
 import { PaginasPorClave } from '../../compartido/paginar.util';
 import {
   calendarioCompraTdc,
+  creditoDisponibleDe,
   recomendarTdcs,
   RecomendacionTdc,
   CalendarioTdc,
@@ -114,6 +115,13 @@ export class GastosComponent implements OnInit, OnDestroy {
   }
   set error(v: string) {
     this._errorFb.valor = v;
+  }
+  private readonly _okFb = new AlertFeedback(this.alerts, 'ok');
+  set ok(v: string) {
+    this._okFb.valor = v;
+  }
+  get ok(): string {
+    return this._okFb.valor;
   }
   editandoId: number | null = null;
   guardando = false;
@@ -323,12 +331,13 @@ export class GastosComponent implements OnInit, OnDestroy {
   }
 
   /** Misma lista que Deudas → cuentas tipo TDC (activas), orden por conveniencia. */
-  private cargarTarjetas(autoSeleccionar = true): void {
+  private cargarTarjetas(autoSeleccionar = true, avisarCuentaId: number | null = null): void {
     this.api.cuentas().subscribe({
       next: (r) => {
         this.cuentas = r;
         this.ordenarYSincronizarTdcs(autoSeleccionar);
         this.actualizarGuiaTdc();
+        if (avisarCuentaId != null) this.avisarLimite(avisarCuentaId);
         this.cdr.markForCheck();
       },
       error: () => {
@@ -338,6 +347,22 @@ export class GastosComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       },
     });
+  }
+
+  /** Dice cuánto queda en la tarjeta usada y cuál conviene para la siguiente compra. */
+  private avisarLimite(cuentaId: number): void {
+    const cuenta = this.cuentas.find((c) => c.id === cuentaId);
+    if (!cuenta) return;
+    const pesos = (n: number) => `$${formatDineroNumero(n)}`;
+    const libre = creditoDisponibleDe(cuenta);
+    let texto =
+      libre == null
+        ? `Gasto guardado. ${cuenta.nombre} no tiene límite capturado.`
+        : `Gasto guardado. En ${cuenta.nombre} te quedan ${pesos(libre)}` +
+          (cuenta.limiteCredito != null ? ` de ${pesos(Number(cuenta.limiteCredito))}.` : '.');
+    const sugerida = this.recomendacionesTdc.find((r) => r.usable)?.cuenta;
+    if (sugerida && sugerida.id !== cuentaId) texto += ` Ahora la sugerida es ${sugerida.nombre}.`;
+    this.ok = texto;
   }
 
   /** Ordena todas las TDC por conveniencia; preelige la 1ª solo si aún no elegiste. */
@@ -964,7 +989,7 @@ export class GastosComponent implements OnInit, OnDestroy {
             monto: '',
             motivo: '',
             formaPago: formaGuardada,
-            cuentaId: formaGuardada === 'TARJETA' || formaGuardada === 'DISPOSICION' ? cuentaGuardada : null,
+            cuentaId: null,
             aMeses: false,
             meses: '',
             totalDeuda: '',
@@ -978,6 +1003,10 @@ export class GastosComponent implements OnInit, OnDestroy {
         this.claveHoy = this.claveQuincena(this.hoy);
         this.etiquetaQuincenaActual = this.etiquetaDeClave(this.claveHoy);
         this.cargar();
+        // Con el saldo nuevo cambian el libre y la tarjeta sugerida.
+        this.tdcElegidaManual = false;
+        const usaTdc = formaGuardada === 'TARJETA' || formaGuardada === 'DISPOSICION';
+        this.cargarTarjetas(true, usaTdc ? cuentaGuardada : null);
       },
       error: (e) => {
         this.guardando = false;
@@ -1022,6 +1051,7 @@ export class GastosComponent implements OnInit, OnDestroy {
       next: () => {
         if (this.editandoId === id) this.cancelarEdicion();
         this.cargar();
+        this.cargarTarjetas(false);
       },
       error: (e) => {
         this.error = e?.error?.error || 'No se pudo eliminar';

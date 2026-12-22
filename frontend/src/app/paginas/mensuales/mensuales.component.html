@@ -226,6 +226,11 @@
       Si ya abonaste la TDC (o el préstamo) este mes, la cuota se marca sola.
       «Pagué 1 cuota» es solo si quieres adelantar el contador a mano (no vuelve a pagar ni baja la deuda).
     </p>
+    @if (aMesesCubiertas) {
+      <button type="button" class="cuota" (click)="verCubiertas = !verCubiertas">
+        {{ verCubiertas ? 'Ocultar cubiertas' : 'Ver cubiertas (' + aMesesCubiertas + ')' }}
+      </button>
+    }
     <ul class="lista">
       @for (g of aMesesPagina; track g.id) {
         <li class="msi" [class.editando]="editandoId === g.id">
@@ -267,10 +272,12 @@
             </button>
           </div>
         </li>
+      } @empty {
+        <li class="vacio">Ya cubriste todas las cuotas de este ciclo.</li>
       }
     </ul>
     <app-paginador
-      [total]="aMeses.length"
+      [total]="aMesesVisibles.length"
       [pagina]="pagMeses.pagina"
       [tam]="pagMeses.tam"
       etiqueta="Paginación a meses"

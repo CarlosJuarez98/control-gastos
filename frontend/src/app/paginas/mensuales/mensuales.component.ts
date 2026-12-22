@@ -179,12 +179,23 @@ export class MensualesComponent implements OnInit, OnDestroy {
     return this.items.filter((i) => this.esAMeses(i));
   }
 
+  /** Muestra también las cuotas que ya cubriste con abonos. */
+  verCubiertas = false;
+
+  get aMesesCubiertas(): number {
+    return this.aMeses.filter((g) => this.planCubiertoPorAbono(g)).length;
+  }
+
+  get aMesesVisibles(): GastoMensual[] {
+    return this.verCubiertas ? this.aMeses : this.aMeses.filter((g) => !this.planCubiertoPorAbono(g));
+  }
+
   get fijosPagina(): GastoMensual[] {
     return this.pagFijos.slice(this.fijos);
   }
 
   get aMesesPagina(): GastoMensual[] {
-    return this.pagMeses.slice(this.aMeses);
+    return this.pagMeses.slice(this.aMesesVisibles);
   }
 
   alCambiarPagFijos(pagina: number): void {
@@ -198,12 +209,12 @@ export class MensualesComponent implements OnInit, OnDestroy {
   }
 
   alCambiarPagMeses(pagina: number): void {
-    this.pagMeses.alCambiarPagina(pagina, this.aMeses.length);
+    this.pagMeses.alCambiarPagina(pagina, this.aMesesVisibles.length);
     this.cdr.markForCheck();
   }
 
   alCambiarTamMeses(tam: number): void {
-    this.pagMeses.alCambiarTam(tam, this.aMeses.length);
+    this.pagMeses.alCambiarTam(tam, this.aMesesVisibles.length);
     this.cdr.markForCheck();
   }
 
@@ -480,9 +491,8 @@ export class MensualesComponent implements OnInit, OnDestroy {
    */
   private cargarComprasUnicas(): void {
     if (!this.usaSoloComprasNuevas) {
-      this.gastosTdc = [];
       this.comprasUnicas = { esta: [], siguiente: [], despues: [] };
-      this.recalcularFilas();
+      this.cargarOrigenesDePlanes();
       return;
     }
     const porId = new Map(this.cuentas.map((c) => [c.id!, c]));
@@ -523,6 +533,20 @@ export class MensualesComponent implements OnInit, OnDestroy {
       error: () => {
         this.gastosTdc = [];
         this.comprasUnicas = { esta: [], siguiente: [], despues: [] };
+        this.recalcularFilas();
+      },
+    });
+  }
+
+  /** Compras que originaron planes a meses: dicen a qué tarjeta se le abona. */
+  private cargarOrigenesDePlanes(): void {
+    this.api.gastos().subscribe({
+      next: (gastos) => {
+        this.gastosTdc = gastos;
+        this.recalcularFilas();
+      },
+      error: () => {
+        this.gastosTdc = [];
         this.recalcularFilas();
       },
     });
