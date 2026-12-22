@@ -4,7 +4,7 @@ import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { Cuenta, Gasto, GastoMensual } from './modelos';
 import { calendarioCompraTdc, fechaPagoCicloAPagar, montoPagoCalendario, pagosPorQuincena, proximaFechaDia } from './tdc-calendario.util';
-import { ChipPago, CompraPagoRef, chipPago, cuentaPagoCubierto, indicesComprasCubiertas, venceProntoEn } from './pagos-urgencia.util';
+import { ChipPago, CompraPagoRef, chipPago, cuentaPagoCubierto, fechaDeQuincena, fijoPagadoEn, indicesComprasCubiertas, venceProntoEn } from './pagos-urgencia.util';
 
 /** Perfiles que solo contemplan compras TDC nuevas (no deuda histórica). */
 const CALENDARIO_SOLO_COMPRAS_NUEVAS = new Set(['carlos']);
@@ -99,7 +99,9 @@ export class PagosQuincenaService {
       const monto = Number(aMeses ? (g.montoCuotaActual ?? g.monto) : g.monto) || 0;
       if (monto <= 0) continue;
       if (aMeses && this.planCubiertoPorAbono(g, cuentas, gastos)) continue;
-      agregar(g.motivo, aMeses ? 'A meses' : 'Fijo', monto, proximaFechaDia(dia, hoy), null);
+      const fecha = proximaFechaDia(dia, hoy);
+      if (fijoPagadoEn(g, fecha)) continue; // ya se pagó con un gasto ligado
+      agregar(g.motivo, aMeses ? 'A meses' : 'Fijo', monto, fecha, null);
     }
 
     if (soloComprasNuevas) {
@@ -132,8 +134,13 @@ export class PagosQuincenaService {
     for (const g of mensuales) {
       if (g.activo === false) continue;
       if (!soloComprasNuevas && this.ligadoADeudas(g)) continue; // ya va en el pago de su cuenta
-      esta += this.montoCompromisoEnQuincena(g, 'esta');
-      siguiente += this.montoCompromisoEnQuincena(g, 'siguiente');
+      if (g.aMeses && this.planCubiertoPorAbono(g, cuentas, gastos)) continue;
+      if (!fijoPagadoEn(g, fechaDeQuincena('esta'))) {
+        esta += this.montoCompromisoEnQuincena(g, 'esta');
+      }
+      if (!fijoPagadoEn(g, fechaDeQuincena('siguiente'))) {
+        siguiente += this.montoCompromisoEnQuincena(g, 'siguiente');
+      }
     }
 
     if (soloComprasNuevas) {
@@ -144,8 +151,8 @@ export class PagosQuincenaService {
       }
     } else {
       const pagos = pagosPorQuincena(cuentas);
-      for (const p of pagos.esta) esta += montoPagoCalendario(p);
-      for (const p of pagos.siguiente) siguiente += montoPagoCalendario(p);
+      for (const p of pagos.esta) if (!cuentaPagoCubierto(p.cuenta)) esta += montoPagoCalendario(p);
+      for (const p of pagos.siguiente) if (!cuentaPagoCubierto(p.cuenta)) siguiente += montoPagoCalendario(p);
     }
 
     return {

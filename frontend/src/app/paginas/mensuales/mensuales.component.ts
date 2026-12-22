@@ -26,6 +26,8 @@ import {
   CompraPagoRef,
   chipPago,
   cuentaPagoCubierto,
+  fechaDeQuincena,
+  fijoPagadoEn,
   indicesComprasCubiertas,
   venceProntoEn,
 } from '../../pagos-urgencia.util';
@@ -79,7 +81,6 @@ export class MensualesComponent implements OnInit, OnDestroy {
   /** «Pagos programados» unificados y ordenados por fecha. */
   filasEsta: FilaPago[] = [];
   filasSiguiente: FilaPago[] = [];
-  filasDespues: FilaPago[] = [];
   /** Lo que vence hoy o en los próximos 3 días. */
   venceProntoFilas: FilaPago[] = [];
   readonly pagFijos = new EstadoPaginacion();
@@ -232,10 +233,6 @@ export class MensualesComponent implements OnInit, OnDestroy {
     return this.sumaMontos(this.comprasUnicas.siguiente.filter((c) => !c.cubierto));
   }
 
-  get totalComprasUnicasDespues(): number {
-    return this.sumaMontos(this.comprasUnicas.despues.filter((c) => !c.cubierto));
-  }
-
   /** Compromisos (fijos + a meses) repartidos en esta / la otra quincena. */
   get compromisosEstaQuincena(): { g: GastoMensual; monto: number; etiqueta: string }[] {
     return this.compromisosEnQuincena('esta');
@@ -246,30 +243,20 @@ export class MensualesComponent implements OnInit, OnDestroy {
   }
 
   get totalCompromisosEstaQuincena(): number {
-    return this.sumaMontos(this.compromisosEstaQuincena);
+    return this.sumaMontos(this.compromisosEstaQuincena.filter((c) => !this.saldado(c.g, 'esta')));
   }
 
   get totalCompromisosSiguienteQuincena(): number {
-    return this.sumaMontos(this.compromisosSiguienteQuincena);
+    return this.sumaMontos(this.compromisosSiguienteQuincena.filter((c) => !this.saldado(c.g, 'siguiente')));
   }
 
   get hayCompromisosMensuales(): boolean {
     return this.fijos.length > 0 || this.aMeses.length > 0;
   }
 
+  /** Hay algo pendiente en esta quincena o en la otra. */
   get hayPagosProgramados(): boolean {
-    const p = this.pagosProgramados;
-    const u = this.comprasUnicas;
-    return !!(
-      p.esta.length ||
-      p.siguiente.length ||
-      p.despues.length ||
-      u.esta.length ||
-      u.siguiente.length ||
-      u.despues.length ||
-      this.compromisosEstaQuincena.length ||
-      this.compromisosSiguienteQuincena.length
-    );
+    return this.filasEsta.length > 0 || this.filasSiguiente.length > 0;
   }
 
   /** Deuda con fecha de pago en esta quincena (saldo completo u otros perfiles). */
@@ -293,14 +280,9 @@ export class MensualesComponent implements OnInit, OnDestroy {
     ) / 100;
   }
 
-  get totalDespuesProgramado(): number {
-    return Math.round(
-      (this.sumaSaldos(this.pagosProgramados.despues) + this.totalComprasUnicasDespues) * 100,
-    ) / 100;
-  }
-
   private sumaSaldos(lista: CalendarioTdc[]): number {
-    return Math.round(lista.reduce((a, p) => a + montoPagoCalendario(p), 0) * 100) / 100;
+    const pendientes = lista.filter((p) => !cuentaPagoCubierto(p.cuenta));
+    return Math.round(pendientes.reduce((a, p) => a + montoPagoCalendario(p), 0) * 100) / 100;
   }
 
   /** Monto a mostrar en lista de pagos (al corte en TDC si aplica). */
@@ -365,6 +347,21 @@ export class MensualesComponent implements OnInit, OnDestroy {
     if (cuentaId == null) return false;
     const cuenta = this.cuentas.find((c) => c.id === cuentaId);
     return !!cuenta && cuentaPagoCubierto(cuenta);
+  }
+
+  /** Ya pagado con un gasto ligado o cubierto por el abono a su cuenta. */
+  private saldado(g: GastoMensual, cual: 'esta' | 'siguiente'): boolean {
+    return fijoPagadoEn(g, fechaDeQuincena(cual)) || (this.esAMeses(g) && this.planCubiertoPorAbono(g));
+  }
+
+  /** Etiqueta del fijo en la lista cuando ya tiene un gasto ligado. */
+  etiquetaPagado(g: GastoMensual): string | null {
+    const hoy = new Date();
+    if (fijoPagadoEn(g, hoy)) return g.diaPago != null ? 'Pagado este mes' : 'Pagado esta quincena';
+    if (g.diaPago != null && fijoPagadoEn(g, proximaFechaDia(Number(g.diaPago), hoy))) {
+      return 'Próximo ya pagado';
+    }
+    return null;
   }
 
   /**
@@ -550,27 +547,25 @@ export class MensualesComponent implements OnInit, OnDestroy {
    */
   private recalcularFilas(): void {
     const hoy = new Date();
-    const construir = (cual: 'esta' | 'siguiente' | 'despues'): FilaPago[] => {
+    const construir = (cual: 'esta' | 'siguiente'): FilaPago[] => {
       const out: FilaPago[] = [];
-      if (cual !== 'despues') {
-        for (const c of this.compromisosEnQuincena(cual)) {
-          const dia = c.g.diaPago != null ? Number(c.g.diaPago) : null;
-          let fecha: Date | null = null;
-          if (dia != null && Number.isFinite(dia) && dia >= 1 && dia <= 31) {
-            fecha = cual === 'esta' ? fechaConDia(hoy.getFullYear(), hoy.getMonth(), dia) : proximaFechaDia(dia, hoy);
-          }
-          const cubiertoPlan = this.esAMeses(c.g) && this.planCubiertoPorAbono(c.g);
-          out.push({
-            clave: `m${c.g.id}`,
-            titulo: c.g.motivo,
-            sub: this.ligadoADeudas(c.g) ? `${c.etiqueta} · ligado a Deudas` : c.etiqueta,
-            monto: c.monto,
-            fecha,
-            chip: cubiertoPlan ? { texto: 'Cubierto', nivel: 'cubierto' } : chipPago(fecha, hoy),
-            link: null,
-            cubierto: cubiertoPlan,
-          });
+      for (const c of this.compromisosEnQuincena(cual)) {
+        const dia = c.g.diaPago != null ? Number(c.g.diaPago) : null;
+        let fecha: Date | null = null;
+        if (dia != null && Number.isFinite(dia) && dia >= 1 && dia <= 31) {
+          fecha = cual === 'esta' ? fechaConDia(hoy.getFullYear(), hoy.getMonth(), dia) : proximaFechaDia(dia, hoy);
         }
+        const cubierto = this.saldado(c.g, cual);
+        out.push({
+          clave: `m${c.g.id}`,
+          titulo: c.g.motivo,
+          sub: this.ligadoADeudas(c.g) ? `${c.etiqueta} · ligado a Deudas` : c.etiqueta,
+          monto: c.monto,
+          fecha,
+          chip: cubierto ? { texto: 'Cubierto', nivel: 'cubierto' } : chipPago(fecha, hoy),
+          link: null,
+          cubierto,
+        });
       }
       this.comprasUnicas[cual].forEach((c, i) => {
         const fecha = c.fechaPago ?? null;
@@ -600,11 +595,11 @@ export class MensualesComponent implements OnInit, OnDestroy {
         });
       }
       const t = (f: FilaPago) => (f.fecha ? f.fecha.getTime() : Number.MAX_SAFE_INTEGER);
-      return out.sort((a, b) => t(a) - t(b));
+      // Lo ya pagado o cubierto no se lista: solo lo que falta.
+      return out.filter((f) => !f.cubierto).sort((a, b) => t(a) - t(b));
     };
     this.filasEsta = construir('esta');
     this.filasSiguiente = construir('siguiente');
-    this.filasDespues = construir('despues');
     const t = (f: FilaPago) => (f.fecha ? f.fecha.getTime() : Number.MAX_SAFE_INTEGER);
     this.venceProntoFilas = [...this.filasEsta, ...this.filasSiguiente]
       .filter((f) => !f.cubierto && venceProntoEn(f.fecha, 3, hoy))

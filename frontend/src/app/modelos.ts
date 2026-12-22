@@ -38,6 +38,8 @@ export interface Gasto {
   cuentaId?: number | null;
   cuenta?: Cuenta | null;
   movimientoId?: number | null;
+  /** Gasto fijo mensual que se paga con este gasto. */
+  gastoMensualId?: number | null;
   /** Plazo MSI (2–48). Null/1 = de contado. */
   meses?: number | null;
   /**
@@ -66,6 +68,8 @@ export interface GastoMensual {
   montoUltimaCuota?: number;
   /** Día del mes de pago (1–31). Null = repartir en ambas quincenas. */
   diaPago?: number | null;
+  /** Periodos ya pagados con gastos ligados: yyyy-MM o yyyy-MM-Qn. */
+  periodosPagados?: string[];
 }
 
 export interface Cuenta {

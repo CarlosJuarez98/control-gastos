@@ -187,6 +187,14 @@
       [placeholder]="esDisposicion ? 'Cajero, app…' : 'Cena, gasolina…'"
     />
   </label>
+  @if (!esDisposicion && fijos.length) {
+    <label class="campo-categoria">Paga el fijo
+      <select [(ngModel)]="form.gastoMensualId" name="gastoMensualId">
+        <option [ngValue]="null">Ninguno</option>
+        @for (f of fijos; track f.id) { <option [ngValue]="f.id">{{ f.motivo }}</option> }
+      </select>
+    </label>
+  }
   <label class="campo-monto">{{ esDisposicion ? 'Monto recibido' : 'Monto' }}
     <div class="monto-wrap">
       <span class="simbolo">$</span>

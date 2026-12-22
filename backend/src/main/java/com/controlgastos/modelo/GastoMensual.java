@@ -2,6 +2,7 @@ package com.controlgastos.modelo;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.controlgastos.servicio.CuotasPlan;
@@ -55,6 +56,22 @@ public class GastoMensual {
     /** Día del mes de pago (1–31), opcional. Null = repartir en ambas quincenas. */
     @Column(name = "DIA_PAGO")
     private Integer diaPago;
+
+    /** Periodos ya pagados segun los gastos ligados; no se guarda. */
+    @Transient
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private List<String> periodosPagados = List.of();
+
+    /**
+     * Periodos cubiertos por gastos ligados.
+     * @return claves {@code yyyy-MM} o {@code yyyy-MM-Qn}
+     */
+    public List<String> getPeriodosPagados() { return periodosPagados; }
+    /**
+     * Asigna los periodos cubiertos.
+     * @param periodosPagados claves de periodo
+     */
+    public void setPeriodosPagados(List<String> periodosPagados) { this.periodosPagados = periodosPagados; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

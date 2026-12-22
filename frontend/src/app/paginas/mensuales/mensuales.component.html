@@ -205,21 +205,6 @@
           </ul>
         </div>
       }
-      @if (filasDespues.length) {
-        <div class="pago-bloque despues">
-          <h3>
-            Más adelante
-            <strong class="mono neg">{{ totalDespuesProgramado | currency:'MXN':'symbol-narrow':'1.2-2' }}</strong>
-          </h3>
-          <ul>
-            @for (f of filasDespues; track f.clave) {
-              <li [class.sin-link]="!f.link" [class.cubierto]="f.cubierto">
-                <ng-container *ngTemplateOutlet="filaTpl; context: { $implicit: f }" />
-              </li>
-            }
-          </ul>
-        </div>
-      }
     </section>
   }
 
@@ -289,6 +274,9 @@
               <span class="badge">Mensual · día {{ g.diaPago }}</span>
             } @else {
               <span class="mono quincena">{{ quincenaDe(g.monto) | currency:'MXN':'symbol-narrow':'1.2-2' }} <small>/ quincena</small></span>
+            }
+            @if (etiquetaPagado(g); as pagado) {
+              <span class="badge">✓ {{ pagado }}</span>
             }
           </div>
         </div>

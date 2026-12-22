@@ -246,6 +246,11 @@ public class FinanzasService {
         return gastoRepository.findByPropietarioOrderByFechaDescIdDesc(u);
     }
 
+    /**
+     * Registra o actualiza un gasto, su cargo a TDC y la liga con un gasto fijo.
+     * @param gasto datos capturados
+     * @return gasto guardado
+     */
     @Transactional
     public Gasto guardarGasto(Gasto gasto) {
         String u = Sesion.usuario();
@@ -276,6 +281,12 @@ public class FinanzasService {
         }
         gasto.setFormaPago(forma);
         gasto.setPropietario(u);
+        if (forma.equals("DISPOSICION")) {
+            gasto.setGastoMensualId(null);
+        } else if (gasto.getGastoMensualId() != null
+                && (existing == null || !gasto.getGastoMensualId().equals(existing.getGastoMensualId()))) {
+            validarFijoLigado(u, gasto.getGastoMensualId());
+        }
 
         boolean conTdc = forma.equals("TARJETA") || forma.equals("DISPOSICION");
         if (forma.equals("DISPOSICION")) {
@@ -524,9 +535,39 @@ public class FinanzasService {
         gastoRepository.delete(gasto);
     }
 
+    /**
+     * Mensuales activos con los periodos que ya pagan los gastos ligados.
+     * @return lista del usuario en sesion
+     */
     public List<GastoMensual> listarMensuales() {
         String u = Sesion.usuario();
-        return gastoMensualRepository.findByPropietarioAndActivoTrueOrderByMotivoAsc(u);
+        List<GastoMensual> mensuales = gastoMensualRepository.findByPropietarioAndActivoTrueOrderByMotivoAsc(u);
+        LocalDate hoy = LocalDate.now();
+        // Desde el mes anterior: cubre pagos adelantados del vencimiento en curso.
+        List<Gasto> pagos = gastoRepository.findByPropietarioAndFechaBetweenOrderByFechaDescIdDesc(
+                u, hoy.minusMonths(1).withDayOfMonth(1), hoy);
+        for (GastoMensual m : mensuales) {
+            m.setPeriodosPagados(pagos.stream()
+                    .filter(g -> Objects.equals(g.getGastoMensualId(), m.getId()))
+                    .map(g -> PeriodoFijo.clave(g.getFecha(), m.getDiaPago()))
+                    .distinct()
+                    .toList());
+        }
+        return mensuales;
+    }
+
+    /**
+     * Valida que el fijo ligado sea del usuario, este activo y no sea a meses.
+     * @param u usuario en sesion
+     * @param gastoMensualId fijo elegido
+     */
+    private void validarFijoLigado(String u, Long gastoMensualId) {
+        GastoMensual fijo = gastoMensualRepository.findById(gastoMensualId)
+                .orElseThrow(() -> new IllegalArgumentException("Gasto fijo no encontrado"));
+        exigirPropietario(u, fijo.getPropietario());
+        if (!fijo.isActivo() || fijo.isAMeses()) {
+            throw new IllegalArgumentException("Solo puedes ligar un gasto fijo activo");
+        }
     }
 
     public GastoMensual guardarMensual(GastoMensual g) {

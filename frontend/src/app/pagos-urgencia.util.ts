@@ -124,3 +124,24 @@ function clavePagoCicloVigente(fechas: Date[], hoy: Date): number | null {
   if (futuros.length) return futuros[0];
   return claves[claves.length - 1];
 }
+
+/** Fecha de referencia de «esta» quincena (hoy) o de la siguiente. */
+export function fechaDeQuincena(cual: 'esta' | 'siguiente', hoy: Date = new Date()): Date {
+  if (cual === 'esta') return hoy;
+  return hoy.getDate() <= 15
+    ? new Date(hoy.getFullYear(), hoy.getMonth(), 16)
+    : new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
+}
+
+/**
+ * true si un gasto ligado ya pagó el periodo de `fecha`: el mes si el fijo tiene
+ * día de pago, o la quincena si no lo tiene.
+ */
+export function fijoPagadoEn(
+  g: { diaPago?: number | null; periodosPagados?: string[] },
+  fecha: Date,
+): boolean {
+  const mes = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
+  const clave = g.diaPago != null ? mes : `${mes}-Q${fecha.getDate() <= 15 ? 1 : 2}`;
+  return !!g.periodosPagados?.includes(clave);
+}

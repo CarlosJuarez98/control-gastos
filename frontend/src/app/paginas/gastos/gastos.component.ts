@@ -7,7 +7,7 @@ import { ApiService } from '../../api.service';
 import { ConfirmDialogService } from '../../confirm-dialog.service';
 import { AlertDialogService } from '../../alert-dialog.service';
 import { AlertFeedback } from '../../alert-feedback';
-import { Cuenta, Gasto } from '../../modelos';
+import { Cuenta, Gasto, GastoMensual } from '../../modelos';
 import { formatDineroInput, formatDineroInputFlexible, formatDineroNumero, parseDineroSuma, soloMontoKey, cursorAlFinalTrasUpdate, cursorAlFinal } from '../../dinero.util';
 import { formatFechaCorta, fechaHoyLocal } from '../../fecha.util';
 import { EnterAvanceDirective } from '../../enter-avance.directive';
@@ -53,6 +53,8 @@ export class GastosComponent implements OnInit, OnDestroy {
   items: Gasto[] = [];
   cuentas: Cuenta[] = [];
   cuentasTdc: Cuenta[] = [];
+  /** Gastos fijos que se pueden pagar desde el alta. */
+  fijos: GastoMensual[] = [];
   /** true si el usuario eligió otra TDC distinta de la 1ª sugerida. */
   private tdcElegidaManual = false;
   /** Cache de recomendaciones (evitar recalcular en cada CD). */
@@ -84,6 +86,8 @@ export class GastosComponent implements OnInit, OnDestroy {
     meses: string;
     /** Solo disposición a meses: total que cobra el banco. */
     totalDeuda: string;
+    /** Gasto fijo que se paga con este gasto. */
+    gastoMensualId: number | null;
   } = {
     fecha: fechaHoyLocal(),
     categoria: 'Yo',
@@ -94,6 +98,7 @@ export class GastosComponent implements OnInit, OnDestroy {
     aMeses: false,
     meses: '',
     totalDeuda: '',
+    gastoMensualId: null,
   };
   categorias = ['Yo', 'Familia', 'Vehiculos', 'Casa', 'Mama', 'Otro'];
   filtro = '';
@@ -164,6 +169,7 @@ export class GastosComponent implements OnInit, OnDestroy {
     });
     this.cargar();
     this.cargarTarjetas();
+    this.cargarFijos();
   }
 
   ngOnDestroy(): void {
@@ -280,6 +286,19 @@ export class GastosComponent implements OnInit, OnDestroy {
       monto,
     );
     this.cdr.markForCheck();
+  }
+
+  private cargarFijos(): void {
+    this.api.mensuales().subscribe({
+      next: (r) => {
+        this.fijos = r.filter((m) => m.activo !== false && !m.aMeses);
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.fijos = [];
+        this.cdr.markForCheck();
+      },
+    });
   }
 
   /** Misma lista que Deudas → cuentas tipo TDC (activas), orden por conveniencia. */
@@ -792,6 +811,7 @@ export class GastosComponent implements OnInit, OnDestroy {
       aMeses: conTdc && !!meses,
       meses: meses ? String(meses) : '',
       totalDeuda: totalDeudaTxt,
+      gastoMensualId: original.gastoMensualId ?? null,
     };
     this.tdcElegidaManual = conTdc && cuentaId != null;
     this.cargarTarjetas(false);
@@ -816,6 +836,7 @@ export class GastosComponent implements OnInit, OnDestroy {
       aMeses: false,
       meses: '',
       totalDeuda: '',
+      gastoMensualId: null,
     };
     if (this.altaPlegable) this.altaAbierta = false;
     this.cdr.markForCheck();
@@ -896,6 +917,7 @@ export class GastosComponent implements OnInit, OnDestroy {
       cuentaId: this.esConTdc ? this.form.cuentaId : null,
       meses,
       totalDeuda,
+      gastoMensualId: this.esDisposicion ? null : this.form.gastoMensualId,
     };
 
     this.guardando = true;
@@ -925,6 +947,7 @@ export class GastosComponent implements OnInit, OnDestroy {
             aMeses: false,
             meses: '',
             totalDeuda: '',
+            gastoMensualId: null,
           };
           if (this.altaPlegable) this.altaAbierta = true;
         } else {
