@@ -55,6 +55,8 @@ export class GastosComponent implements OnInit, OnDestroy {
   cuentasTdc: Cuenta[] = [];
   /** Gastos fijos que se pueden pagar desde el alta. */
   fijos: GastoMensual[] = [];
+  /** Fijo por precargar al llegar desde Mensuales (?fijo=id). */
+  private pendienteFijoId: number | null = null;
   /** true si el usuario eligió otra TDC distinta de la 1ª sugerida. */
   private tdcElegidaManual = false;
   /** Cache de recomendaciones (evitar recalcular en cada CD). */
@@ -166,6 +168,8 @@ export class GastosComponent implements OnInit, OnDestroy {
         this.abrirGastoDesdeRuta(id);
       }
       this.atenderAtajosDesdeResumen(pm);
+      const fijo = Number(pm.get('fijo'));
+      if (Number.isFinite(fijo) && fijo > 0) this.pendienteFijoId = fijo;
     });
     this.cargar();
     this.cargarTarjetas();
@@ -292,6 +296,7 @@ export class GastosComponent implements OnInit, OnDestroy {
     this.api.mensuales().subscribe({
       next: (r) => {
         this.fijos = r.filter((m) => m.activo !== false && !m.aMeses);
+        this.precargarFijo();
         this.cdr.markForCheck();
       },
       error: () => {
@@ -299,6 +304,22 @@ export class GastosComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       },
     });
+  }
+
+  /** Deja el alta lista para pagar el fijo; falta elegir efectivo o tarjeta. */
+  private precargarFijo(): void {
+    const fijo = this.fijos.find((f) => f.id === this.pendienteFijoId);
+    if (!fijo) return;
+    this.pendienteFijoId = null;
+    const monto = Number(fijo.monto) || 0;
+    this.form.gastoMensualId = fijo.id!;
+    this.form.motivo = fijo.motivo;
+    // Sin día de pago se paga la mitad en cada quincena.
+    this.form.monto = formatDineroInput(String(fijo.diaPago != null ? monto : Math.round(monto * 50) / 100));
+    this.altaAbierta = true;
+    this.alCambiarContextoTdc();
+    void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+    setTimeout(() => this.irA('form.alta'), 200);
   }
 
   /** Misma lista que Deudas → cuentas tipo TDC (activas), orden por conveniencia. */

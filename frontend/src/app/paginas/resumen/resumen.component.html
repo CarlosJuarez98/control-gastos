@@ -63,6 +63,25 @@
 }
 
 <div class="pagina-scroll">
+@if (atrasados.length) {
+  <section class="vence-pronto" aria-label="Pagos atrasados">
+    <h2 class="vence-tit">Atrasados</h2>
+    <ul>
+      @for (p of atrasados; track $index) {
+        <li>
+          <a class="vence-fila" [routerLink]="p.link" [queryParams]="p.params">
+            <span class="vence-nombre">
+              <strong>{{ p.titulo }}</strong>
+              <small>{{ p.sub }}</small>
+            </span>
+            <span class="vence-chip nivel-pasado">{{ p.chip.texto }}</span>
+            <span class="vence-monto">{{ p.monto | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+}
 @if (proximos.length) {
   <section class="vence-pronto" aria-label="Pagos que vencen pronto">
     <h2 class="vence-tit">Vence pronto</h2>

@@ -32,6 +32,8 @@ export class ResumenComponent implements OnInit {
   pagoEstaQuincena = 0;
   /** Pagos que vencen hoy o en los próximos 3 días (recordatorio). */
   proximos: ProximoPago[] = [];
+  /** Fijos vencidos sin pagar. */
+  atrasados: ProximoPago[] = [];
   /** Mejor TDC para comprar hoy (sin registrar gasto). */
   mejorTdc: RecomendacionTdc | null = null;
 
@@ -126,10 +128,12 @@ export class ResumenComponent implements OnInit {
       next: (p) => {
         this.pagoEstaQuincena = p.totales.esta;
         this.proximos = p.proximos;
+        this.atrasados = p.atrasados;
       },
       error: () => {
         this.pagoEstaQuincena = 0;
         this.proximos = [];
+        this.atrasados = [];
       },
     });
   }

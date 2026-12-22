@@ -141,6 +141,18 @@
 }
 
 <div class="pagina-scroll">
+  @if (atrasadasFilas.length) {
+    <section class="vence-pronto" aria-label="Pagos atrasados">
+      <h2 class="seccion-tit">Atrasados</h2>
+      <ul>
+        @for (f of atrasadasFilas; track f.clave) {
+          <li class="nivel-pasado">
+            <ng-container *ngTemplateOutlet="filaTpl; context: { $implicit: f }" />
+          </li>
+        }
+      </ul>
+    </section>
+  }
   @if (venceProntoFilas.length) {
     <section class="vence-pronto" aria-label="Pagos que vencen pronto">
       <h2 class="seccion-tit">Vence pronto</h2>
@@ -156,7 +168,7 @@
 
   <ng-template #filaTpl let-f>
     @if (f.link) {
-      <a class="fila-pago" [routerLink]="f.link">
+      <a class="fila-pago" [routerLink]="f.link" [queryParams]="f.params">
         <strong>{{ f.titulo }}</strong>
         <span class="sub">{{ f.sub }}</span>
         @if (f.chip) { <span class="chip-dias" [class]="'chip-dias nivel-' + f.chip.nivel">{{ f.chip.texto }}</span> }
@@ -228,6 +240,11 @@
               <span class="mono restante">
                 Falta {{ restanteDe(g) | currency:'MXN':'symbol-narrow':'1.2-2' }}
               </span>
+              @if (planCubiertoPorAbono(g)) {
+                <span class="badge">✓ Cubierto</span>
+              } @else {
+                <span class="mono restante">Por pagar {{ cuotaDe(g) | currency:'MXN':'symbol-narrow':'1.2-2' }}</span>
+              }
             </div>
           </div>
           <div class="acciones">
@@ -277,10 +294,18 @@
             }
             @if (etiquetaPagado(g); as pagado) {
               <span class="badge">✓ {{ pagado }}</span>
+            } @else {
+              <span class="mono restante">
+                Por pagar {{ porPagarFijo(g) | currency:'MXN':'symbol-narrow':'1.2-2' }}
+                {{ g.diaPago ? 'este mes' : 'esta quincena' }}
+              </span>
             }
           </div>
         </div>
         <div class="acciones">
+          @if (!etiquetaPagado(g)) {
+            <button type="button" class="cuota" [routerLink]="['/gastos']" [queryParams]="{ fijo: g.id }">Pagar</button>
+          }
           <button type="button" class="icono" title="Editar" aria-label="Editar" (click)="editar(g)">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 20h4.5L19 9.5 14.5 5 4 15.5V20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>

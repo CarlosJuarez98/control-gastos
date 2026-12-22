@@ -4,7 +4,7 @@ import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { Cuenta, Gasto, GastoMensual } from './modelos';
 import { calendarioCompraTdc, fechaPagoCicloAPagar, montoPagoCalendario, pagosPorQuincena, proximaFechaDia } from './tdc-calendario.util';
-import { ChipPago, CompraPagoRef, chipPago, cuentaPagoCubierto, fechaDeQuincena, fijoPagadoEn, indicesComprasCubiertas, venceProntoEn } from './pagos-urgencia.util';
+import { ChipPago, CompraPagoRef, chipPago, cuentaPagoCubierto, fechaDeQuincena, fijoPagadoEn, indicesComprasCubiertas, vencimientoAtrasado, venceProntoEn } from './pagos-urgencia.util';
 
 /** Perfiles que solo contemplan compras TDC nuevas (no deuda histórica). */
 const CALENDARIO_SOLO_COMPRAS_NUEVAS = new Set(['carlos']);
@@ -23,11 +23,15 @@ export interface ProximoPago {
   fecha: Date;
   chip: ChipPago;
   link: (string | number)[] | null;
+  /** Parámetros del enlace (fijo que se va a pagar). */
+  params?: { fijo: number };
 }
 
 export interface PanelPagos {
   totales: TotalesQuincena;
   proximos: ProximoPago[];
+  /** Fijos vencidos sin pagar. */
+  atrasados: ProximoPago[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -65,8 +69,31 @@ export class PagosQuincenaService {
       map(({ mensuales, cuentas, gastos }) => ({
         totales: this.calcular(mensuales, cuentas, gastos, soloNuevas),
         proximos: this.calcularProximos(mensuales, cuentas, gastos, soloNuevas, dentroDe),
+        atrasados: this.calcularAtrasados(mensuales),
       })),
     );
+  }
+
+  /** Fijos con día de pago que ya vencieron y no tienen gasto ligado. */
+  private calcularAtrasados(mensuales: GastoMensual[]): ProximoPago[] {
+    const hoy = new Date();
+    const out: ProximoPago[] = [];
+    for (const g of mensuales) {
+      if (g.activo === false || g.aMeses || g.id == null) continue;
+      const fecha = vencimientoAtrasado(g, hoy);
+      const chip = fecha ? chipPago(fecha, hoy) : null;
+      if (!fecha || !chip) continue;
+      out.push({
+        titulo: g.motivo,
+        sub: 'Fijo sin pagar',
+        monto: Number(g.monto) || 0,
+        fecha,
+        chip,
+        link: ['/gastos'],
+        params: { fijo: g.id },
+      });
+    }
+    return out.sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
   }
 
   private calcularProximos(

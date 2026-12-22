@@ -29,6 +29,7 @@ import {
   fechaDeQuincena,
   fijoPagadoEn,
   indicesComprasCubiertas,
+  vencimientoAtrasado,
   venceProntoEn,
 } from '../../pagos-urgencia.util';
 
@@ -65,6 +66,8 @@ export interface FilaPago {
   fecha: Date | null;
   chip: ChipPago | null;
   link: (string | number)[] | null;
+  /** Parámetros del enlace (fijo que se va a pagar). */
+  params?: { fijo: number };
   /** Ya pagado (abono a la tarjeta): no suma ni avisa. */
   cubierto?: boolean;
 }
@@ -83,6 +86,8 @@ export class MensualesComponent implements OnInit, OnDestroy {
   filasSiguiente: FilaPago[] = [];
   /** Lo que vence hoy o en los próximos 3 días. */
   venceProntoFilas: FilaPago[] = [];
+  /** Fijos vencidos sin gasto ligado. */
+  atrasadasFilas: FilaPago[] = [];
   readonly pagFijos = new EstadoPaginacion();
   readonly pagMeses = new EstadoPaginacion();
   cuentas: Cuenta[] = [];
@@ -338,7 +343,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
     return g.gastoOrigenId != null || g.cuentaOrigenId != null;
   }
 
-  private planCubiertoPorAbono(g: GastoMensual): boolean {
+  planCubiertoPorAbono(g: GastoMensual): boolean {
     let cuentaId = g.cuentaOrigenId ?? null;
     if (cuentaId == null && g.gastoOrigenId != null) {
       const origen = this.gastosTdc.find((x) => x.id === g.gastoOrigenId);
@@ -362,6 +367,11 @@ export class MensualesComponent implements OnInit, OnDestroy {
       return 'Próximo ya pagado';
     }
     return null;
+  }
+
+  /** Lo que toca pagar de un fijo: completo si tiene día, la mitad si es quincenal. */
+  porPagarFijo(g: GastoMensual): number {
+    return g.diaPago != null ? Number(g.monto) || 0 : this.quincenaDe(g.monto);
   }
 
   /**
@@ -556,6 +566,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
           fecha = cual === 'esta' ? fechaConDia(hoy.getFullYear(), hoy.getMonth(), dia) : proximaFechaDia(dia, hoy);
         }
         const cubierto = this.saldado(c.g, cual);
+        const sePaga = !this.esAMeses(c.g) && c.g.id != null;
         out.push({
           clave: `m${c.g.id}`,
           titulo: c.g.motivo,
@@ -563,7 +574,8 @@ export class MensualesComponent implements OnInit, OnDestroy {
           monto: c.monto,
           fecha,
           chip: cubierto ? { texto: 'Cubierto', nivel: 'cubierto' } : chipPago(fecha, hoy),
-          link: null,
+          link: sePaga ? ['/gastos'] : null,
+          params: sePaga ? { fijo: c.g.id! } : undefined,
           cubierto,
         });
       }
@@ -598,6 +610,20 @@ export class MensualesComponent implements OnInit, OnDestroy {
       // Lo ya pagado o cubierto no se lista: solo lo que falta.
       return out.filter((f) => !f.cubierto).sort((a, b) => t(a) - t(b));
     };
+    this.atrasadasFilas = this.fijos.flatMap((g) => {
+      const fecha = vencimientoAtrasado(g, hoy);
+      if (!fecha || g.id == null) return [];
+      return [{
+        clave: `a${g.id}`,
+        titulo: g.motivo,
+        sub: 'Fijo sin pagar',
+        monto: Number(g.monto) || 0,
+        fecha,
+        chip: chipPago(fecha, hoy),
+        link: ['/gastos'],
+        params: { fijo: g.id },
+      }];
+    });
     this.filasEsta = construir('esta');
     this.filasSiguiente = construir('siguiente');
     const t = (f: FilaPago) => (f.fecha ? f.fecha.getTime() : Number.MAX_SAFE_INTEGER);

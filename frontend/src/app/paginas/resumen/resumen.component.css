@@ -685,7 +685,7 @@
   }
 }
 
-/* Recordatorio: pagos que vencen hoy o en los próximos días */
+/* Recordatorio: pagos que vencen hoy o en los prï¿½ximos dï¿½as */
 .vence-pronto {
   flex: 0 0 auto;
   margin-bottom: 0.75rem;
@@ -762,4 +762,9 @@
   font-size: 0.88rem;
   font-weight: 700;
   color: var(--peligro);
+}
+
+.vence-chip.nivel-pasado {
+  color: var(--peligro, #e57373);
+  border-color: var(--peligro, #e57373);
 }

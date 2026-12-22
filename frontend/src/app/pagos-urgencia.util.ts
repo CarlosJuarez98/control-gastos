@@ -1,4 +1,4 @@
-import { formatoFechaCortaEs } from './tdc-calendario.util';
+import { fechaConDia, formatoFechaCortaEs } from './tdc-calendario.util';
 
 /** Qué tan cerca está un pago (para colorear la etiqueta). */
 export type NivelPago = 'hoy' | 'urgente' | 'pronto' | 'normal' | 'pasado' | 'cubierto';
@@ -144,4 +144,27 @@ export function fijoPagadoEn(
   const mes = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
   const clave = g.diaPago != null ? mes : `${mes}-Q${fecha.getDate() <= 15 ? 1 : 2}`;
   return !!g.periodosPagados?.includes(clave);
+}
+
+/**
+ * Vencimiento ya pasado de un fijo que sigue sin gasto ligado; null si va al corriente.
+ * Sigue la misma regla que el servidor (PeriodoFijo): solo avisa mientras un pago
+ * hecho hoy todavía cuente para ese vencimiento.
+ */
+export function vencimientoAtrasado(
+  g: { diaPago?: number | null; periodosPagados?: string[] },
+  hoy: Date = new Date(),
+): Date | null {
+  const dia = g.diaPago != null ? Number(g.diaPago) : 0;
+  if (!(dia >= 1 && dia <= 31)) return null;
+  const anio = hoy.getFullYear();
+  const mes = hoy.getMonth();
+  // A 10 días o menos del siguiente, el pago ya cuenta como adelanto.
+  if (diasDesdeHoy(fechaConDia(anio, mes + 1, dia), hoy) <= 10) return null;
+  const delMes = fechaConDia(anio, mes, dia);
+  const faltan = diasDesdeHoy(delMes, hoy);
+  // Si el de este mes está a más de 20 días, se revisa el del mes anterior.
+  const vencido = faltan > 20 ? fechaConDia(anio, mes - 1, dia) : delMes;
+  if (diasDesdeHoy(vencido, hoy) >= 0 || fijoPagadoEn(g, vencido)) return null;
+  return vencido;
 }
