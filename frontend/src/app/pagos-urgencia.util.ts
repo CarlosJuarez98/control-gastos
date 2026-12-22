@@ -34,6 +34,24 @@ export function venceProntoEn(fecha: Date | null, dentroDe = 3, hoy: Date = new 
   return d >= 0 && d <= dentroDe;
 }
 
+/**
+ * Ya cubriste el pago de este ciclo: TDC sin saldo al corte, u otra deuda
+ * con abono desde el vencimiento anterior.
+ */
+export function cuentaPagoCubierto(c: {
+  tipo?: string;
+  saldoActual?: number;
+  saldoAlCorte?: number | null;
+  abonadoAlCorte?: number | null;
+}): boolean {
+  const tipo = (c.tipo || '').toUpperCase();
+  if (tipo === 'TDC' && c.saldoAlCorte != null) {
+    return !(Number(c.saldoAlCorte) > 0.005);
+  }
+  if (Number(c.abonadoAlCorte) > 0.005) return true;
+  return !(Number(c.saldoActual) > 0.005);
+}
+
 /** Compra TDC de contado cuyo pago único cae en un ciclo de la tarjeta. */
 export interface CompraPagoRef {
   cuentaId: number;

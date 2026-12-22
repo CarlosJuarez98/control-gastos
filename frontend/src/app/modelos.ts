@@ -99,6 +99,10 @@ export interface Cuenta {
   saldoDespuesCorte?: number | null;
   /** TDC: abonos después del corte del ciclo a pagar (tip «faltan X de Y»). */
   abonadoAlCorte?: number | null;
+  /** TDC: el banco ya cortó este día (puede diferir del día oficial). yyyy-MM-dd. */
+  fechaCorteReal?: string | null;
+  /** Último movimiento incluido en el corte real; posteriores del mismo día van al siguiente. */
+  corteHastaMovId?: number | null;
   /** TDC sin compras nuevas (sigue en Deudas). */
   bloqueada?: boolean;
   /** Cuenta saldada / fuera de lista. */
@@ -250,14 +254,6 @@ export interface CuentaGlobalCompartido {
   deudores: string[];
 }
 
-export interface TdcCargaCompartido {
-  cuentaId: number;
-  nombre: string;
-  monto: number;
-  gastos: number;
-  conceptos: string[];
-}
-
 export interface PersonaResumenCompartido {
   id: number;
   nombre: string;
@@ -276,7 +272,6 @@ export interface ResumenCompartido {
   totalAFavor: number;
   totalGuardado: number;
   porCuenta?: CuentaGlobalCompartido[];
-  porTdc?: TdcCargaCompartido[];
   fijosPendientesCobro?: FijoPendienteCobro[];
   /** Cargos TDC con gente que aún te debe (antes del límite de pago). */
   cobrosTdcPendientes?: CobroTdcPendienteAviso[];

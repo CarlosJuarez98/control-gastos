@@ -2,6 +2,7 @@ package com.controlgastos.modelo;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "CG_CUENTA")
@@ -55,6 +56,20 @@ public class Cuenta {
      */
     @Column(name = "BLOQUEADA")
     private Boolean bloqueada = Boolean.FALSE;
+
+    /**
+     * Fecha en que el usuario marcó que el banco ya cortó (puede ser antes del día
+     * oficial, o el mismo día a cierta hora). Null = se usa solo {@code diaCorte}.
+     */
+    @Column(name = "FECHA_CORTE_REAL")
+    private LocalDate fechaCorteReal;
+
+    /**
+     * Último movimiento que entra en el corte real. Cargos posteriores del mismo
+     * día van al ciclo siguiente (corte a media jornada).
+     */
+    @Column(name = "CORTE_HASTA_MOV_ID")
+    private Long corteHastaMovId;
 
     /**
      * Saldo del estado de cuenta (al último corte cerrado).
@@ -126,6 +141,11 @@ public class Cuenta {
     public void setBloqueada(boolean bloqueada) {
         this.bloqueada = bloqueada;
     }
+
+    public LocalDate getFechaCorteReal() { return fechaCorteReal; }
+    public void setFechaCorteReal(LocalDate fechaCorteReal) { this.fechaCorteReal = fechaCorteReal; }
+    public Long getCorteHastaMovId() { return corteHastaMovId; }
+    public void setCorteHastaMovId(Long corteHastaMovId) { this.corteHastaMovId = corteHastaMovId; }
 
     public BigDecimal getSaldoAlCorte() { return saldoAlCorte; }
     public void setSaldoAlCorte(BigDecimal saldoAlCorte) { this.saldoAlCorte = saldoAlCorte; }

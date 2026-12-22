@@ -84,67 +84,42 @@
     </button>
   }
 
-  @if (resumen?.porCuenta?.length || resumen?.porTdc?.length) {
+  @if (resumen?.porCuenta?.length) {
     <div class="cards-globales">
-      @if (resumen?.porCuenta?.length) {
-        <p class="cards-titulo">Por cuenta</p>
-        <div class="cards-row">
-          @for (c of resumen!.porCuenta!; track c.concepto) {
-            <article class="card-cuenta" [class.ok]="c.pendiente <= 0">
-              <header>
-                <strong>{{ c.concepto }}</strong>
-              </header>
-              <p class="card-totales">
-                @if ((c.total || 0) > 0) {
-                  <span>Total {{ c.total | currency:'MXN':'symbol-narrow':moneyDigits }}</span>
-                }
-                @if (c.pendiente > 0) {
-                  <span class="falta">Falta {{ c.pendiente | currency:'MXN':'symbol-narrow':moneyDigits }}</span>
-                } @else if (c.anticipo > 0) {
-                  <span class="favor-lbl">Anticipo {{ c.anticipo | currency:'MXN':'symbol-narrow':moneyDigits }}</span>
-                }
-              </p>
-              <p class="card-meta">
-                @if (c.personas > 0) {
-                  {{ c.personas }} {{ c.personas === 1 ? 'persona' : 'personas' }}
-                } @else if (c.anticipo > 0) {
-                  Anticipo
-                }
-              </p>
-              @if (c.deudores.length) {
-                <ul class="card-deudores">
-                  @for (d of c.deudores; track d) {
-                    <li>{{ d }}</li>
-                  }
-                </ul>
+      <p class="cards-titulo">Por cuenta</p>
+      <div class="cards-row">
+        @for (c of resumen!.porCuenta!; track c.concepto) {
+          <article class="card-cuenta" [class.ok]="c.pendiente <= 0">
+            <header>
+              <strong>{{ c.concepto }}</strong>
+            </header>
+            <p class="card-totales">
+              @if ((c.total || 0) > 0) {
+                <span>Total {{ c.total | currency:'MXN':'symbol-narrow':moneyDigits }}</span>
               }
-            </article>
-          }
-        </div>
-      }
-      @if (resumen?.porTdc?.length) {
-        <p class="cards-titulo">Cargado a TDC</p>
-        <div class="cards-row">
-          @for (t of resumen!.porTdc!; track t.cuentaId) {
-            <article class="card-cuenta tdc">
-              <header>
-                <strong>{{ t.nombre }}</strong>
-                <span class="card-monto">{{ t.monto | currency:'MXN':'symbol-narrow':moneyDigits }}</span>
-              </header>
-              <p class="card-meta">
-                {{ t.gastos }} {{ t.gastos === 1 ? 'cargo' : 'cargos' }} compartido{{ t.gastos === 1 ? '' : 's' }}
-              </p>
-              @if (t.conceptos.length) {
-                <ul class="card-deudores">
-                  @for (n of t.conceptos; track n) {
-                    <li>{{ n }}</li>
-                  }
-                </ul>
+              @if (c.pendiente > 0) {
+                <span class="falta">Falta {{ c.pendiente | currency:'MXN':'symbol-narrow':moneyDigits }}</span>
+              } @else if (c.anticipo > 0) {
+                <span class="favor-lbl">Anticipo {{ c.anticipo | currency:'MXN':'symbol-narrow':moneyDigits }}</span>
               }
-            </article>
-          }
-        </div>
-      }
+            </p>
+            <p class="card-meta">
+              @if (c.personas > 0) {
+                {{ c.personas }} {{ c.personas === 1 ? 'persona' : 'personas' }}
+              } @else if (c.anticipo > 0) {
+                Anticipo
+              }
+            </p>
+            @if (c.deudores.length) {
+              <ul class="card-deudores">
+                @for (d of c.deudores; track d) {
+                  <li>{{ d }}</li>
+                }
+              </ul>
+            }
+          </article>
+        }
+      </div>
     </div>
   }
 

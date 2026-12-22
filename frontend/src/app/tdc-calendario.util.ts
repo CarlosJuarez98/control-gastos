@@ -86,6 +86,94 @@ export function formatoFechaCortaEs(d: Date): string {
   return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
 }
 
+function parseFechaIso(s: string | null | undefined): Date | null {
+  if (!s) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s).trim());
+  if (!m) return null;
+  return aMedianoche(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+}
+
+function corteOficialDeCompra(diaCorte: number, compra: Date): Date {
+  let anio = compra.getFullYear();
+  let mes = compra.getMonth();
+  if (compra.getDate() > diaCorte) {
+    mes += 1;
+    if (mes > 11) {
+      mes = 0;
+      anio += 1;
+    }
+  }
+  return fechaConDia(anio, mes, diaCorte);
+}
+
+function corteOficialMesSiguiente(diaCorte: number, corte: Date): Date {
+  let anio = corte.getFullYear();
+  let mes = corte.getMonth() + 1;
+  if (mes > 11) {
+    mes = 0;
+    anio += 1;
+  }
+  return fechaConDia(anio, mes, diaCorte);
+}
+
+/** Fecha de corte real si sigue vigente (hasta el corte oficial del ciclo siguiente). */
+export function fechaCorteRealVigente(
+  cuenta: Pick<Cuenta, 'diaCorte' | 'fechaCorteReal'>,
+  hoy = new Date(),
+): Date | null {
+  const corte = Number(cuenta.diaCorte);
+  const real = parseFechaIso(cuenta.fechaCorteReal ?? null);
+  if (!real || !Number.isFinite(corte) || corte < 1 || corte > 31) return null;
+  const h = aMedianoche(hoy);
+  if (real.getTime() > h.getTime()) return null;
+  const cicloCerrado = corteOficialDeCompra(corte, real);
+  const siguiente = corteOficialMesSiguiente(corte, cicloCerrado);
+  if (h.getTime() >= siguiente.getTime()) return null;
+  return real;
+}
+
+export function corteRealMarcado(
+  cuenta: Pick<Cuenta, 'diaCorte' | 'fechaCorteReal'>,
+  hoy = new Date(),
+): boolean {
+  return fechaCorteRealVigente(cuenta, hoy) != null;
+}
+
+/**
+ * Corte al que cae una compra, respetando un corte real marcado.
+ * {@code nueva}: se está capturando ahora (si cortó hoy, va al ciclo siguiente).
+ */
+export function corteDeCompraCuenta(
+  cuenta: Pick<Cuenta, 'diaCorte' | 'fechaCorteReal' | 'corteHastaMovId'>,
+  fechaCompra: Date | string,
+  opts?: { movimientoId?: number | null; nueva?: boolean },
+): Date | null {
+  const corte = Number(cuenta.diaCorte);
+  if (!Number.isFinite(corte) || corte < 1 || corte > 31) return null;
+  const compra = typeof fechaCompra === 'string'
+    ? aMedianoche(new Date(fechaCompra + (fechaCompra.length === 10 ? 'T12:00:00' : '')))
+    : aMedianoche(fechaCompra);
+  if (Number.isNaN(compra.getTime())) return null;
+
+  const oficial = corteOficialDeCompra(corte, compra);
+  const real = parseFechaIso(cuenta.fechaCorteReal ?? null);
+  if (!real) return oficial;
+
+  const cicloCerrado = corteOficialDeCompra(corte, real);
+  const siguiente = corteOficialMesSiguiente(corte, cicloCerrado);
+  if (oficial.getTime() < cicloCerrado.getTime()) return oficial;
+  if (oficial.getTime() !== cicloCerrado.getTime()) return oficial;
+
+  if (compra.getTime() < real.getTime()) return real;
+  if (compra.getTime() > real.getTime()) return siguiente;
+
+  if (opts?.nueva) return siguiente;
+  const hasta = cuenta.corteHastaMovId;
+  const movId = opts?.movimientoId;
+  if (movId != null && hasta != null && movId > hasta) return siguiente;
+  return real;
+}
+
 /** TDC, tiendas, préstamos y terrenos con fecha de pago. */
 export function esCuentaConCalendario(cuenta: Pick<Cuenta, 'tipo'> | null | undefined): boolean {
   const t = (cuenta?.tipo || '').toUpperCase();
@@ -132,6 +220,7 @@ function clasificarQuincenaPago(fechaPago: Date, hoy: Date): {
 export function calendarioCompraTdc(
   cuenta: Cuenta,
   fechaCompra: Date | string,
+  opts?: { movimientoId?: number | null; nueva?: boolean },
 ): CalendarioTdc | null {
   const corte = Number(cuenta.diaCorte);
   const pago = Number(cuenta.diaLimitePago);
@@ -143,17 +232,8 @@ export function calendarioCompraTdc(
     : aMedianoche(fechaCompra);
   if (Number.isNaN(compra.getTime())) return null;
 
-  let anio = compra.getFullYear();
-  let mes = compra.getMonth();
-  let fechaCorte = fechaConDia(anio, mes, corte);
-  if (compra.getDate() > corte) {
-    mes += 1;
-    if (mes > 11) {
-      mes = 0;
-      anio += 1;
-    }
-    fechaCorte = fechaConDia(anio, mes, corte);
-  }
+  const fechaCorte = corteDeCompraCuenta(cuenta, compra, opts);
+  if (!fechaCorte) return null;
 
   const fechaPago = fechaDiaDespuesDe(pago, fechaCorte);
   const msDia = 24 * 60 * 60 * 1000;
@@ -215,20 +295,21 @@ export interface CortePlanMeses {
  * el 1.er corte es el del ciclo de la compra; luego +1 mes cada cuota.
  */
 export function cortesPlanMeses(
-  cuenta: Pick<Cuenta, 'diaCorte' | 'diaLimitePago' | 'tipo'>,
+  cuenta: Pick<Cuenta, 'diaCorte' | 'diaLimitePago' | 'tipo' | 'fechaCorteReal' | 'corteHastaMovId'>,
   fechaCompra: Date | string,
   meses: number,
+  opts?: { movimientoId?: number | null; nueva?: boolean },
 ): CortePlanMeses[] | null {
   const n = Math.floor(Number(meses) || 0);
   if (n <= 1) return null;
-  const primero = calendarioCompraTdc(cuenta as Cuenta, fechaCompra);
+  const primero = calendarioCompraTdc(cuenta as Cuenta, fechaCompra, opts);
   if (!primero) return null;
 
   const out: CortePlanMeses[] = [];
   let anio = primero.fechaCorte.getFullYear();
   let mes = primero.fechaCorte.getMonth();
   for (let i = 0; i < n; i++) {
-    const fechaCorte = fechaConDia(anio, mes, primero.diaCorte);
+    const fechaCorte = i === 0 ? primero.fechaCorte : fechaConDia(anio, mes, primero.diaCorte);
     const fechaPago = fechaDiaDespuesDe(primero.diaLimitePago, fechaCorte);
     out.push({
       indice: i + 1,
@@ -255,11 +336,12 @@ function mesCortoEs(d: Date): string {
 
 /** Etiqueta corta + detalle de cortes (para pill / title). */
 export function etiquetaCortesPlanMeses(
-  cuenta: Pick<Cuenta, 'diaCorte' | 'diaLimitePago' | 'tipo'>,
+  cuenta: Pick<Cuenta, 'diaCorte' | 'diaLimitePago' | 'tipo' | 'fechaCorteReal' | 'corteHastaMovId'>,
   fechaCompra: Date | string,
   meses: number,
+  opts?: { movimientoId?: number | null; nueva?: boolean },
 ): { corta: string; detalle: string } | null {
-  const cortes = cortesPlanMeses(cuenta, fechaCompra, meses);
+  const cortes = cortesPlanMeses(cuenta, fechaCompra, meses, opts);
   if (!cortes?.length) {
     const n = Math.floor(Number(meses) || 0);
     return n > 1 ? { corta: `${n} meses`, detalle: `Plan a ${n} meses` } : null;
@@ -309,27 +391,14 @@ export function proximoPagoPendiente(cuenta: Cuenta, hoy = new Date()): Calendar
 
   const corte = corteRaw;
   const pago = pagoRaw;
-  let anio = h.getFullYear();
-  let mes = h.getMonth();
-  let ultimoCorte = fechaConDia(anio, mes, corte);
-  if (ultimoCorte.getTime() > h.getTime()) {
-    mes -= 1;
-    if (mes < 0) {
-      mes = 11;
-      anio -= 1;
-    }
-    ultimoCorte = fechaConDia(anio, mes, corte);
-  }
+  let ultimoCorte = ultimoCorteCerrado(cuenta, h);
+  if (!ultimoCorte) return null;
   let fechaPago = fechaDiaDespuesDe(pago, ultimoCorte);
   let fechaCorte = ultimoCorte;
   if (fechaPago.getTime() < h.getTime()) {
-    let nAnio = ultimoCorte.getFullYear();
-    let nMes = ultimoCorte.getMonth() + 1;
-    if (nMes > 11) {
-      nMes = 0;
-      nAnio += 1;
-    }
-    fechaCorte = fechaConDia(nAnio, nMes, corte);
+    const siguiente = proximoCorte(cuenta, h);
+    if (!siguiente) return null;
+    fechaCorte = siguiente;
     fechaPago = fechaDiaDespuesDe(pago, fechaCorte);
   }
 
@@ -349,7 +418,12 @@ export function proximoPagoPendiente(cuenta: Cuenta, hoy = new Date()): Calendar
 }
 
 /** Último día de corte ya cerrado (≤ hoy). Null si no hay día de corte. */
-export function ultimoCorteCerrado(cuenta: Pick<Cuenta, 'diaCorte'>, hoy = new Date()): Date | null {
+export function ultimoCorteCerrado(
+  cuenta: Pick<Cuenta, 'diaCorte' | 'fechaCorteReal'>,
+  hoy = new Date(),
+): Date | null {
+  const real = fechaCorteRealVigente(cuenta, hoy);
+  if (real) return real;
   const corte = Number(cuenta.diaCorte);
   if (!Number.isFinite(corte) || corte < 1 || corte > 31) return null;
   const h = aMedianoche(hoy);
@@ -391,9 +465,17 @@ function yyyymmddDeFechaMov(fecha: string | Date): number | null {
  * Compras del día de corte (p. ej. 13) aún entran en ese corte;
  * desde el día siguiente (14) ya es el siguiente ciclo.
  */
-export function proximoCorte(cuenta: Pick<Cuenta, 'diaCorte'>, hoy = new Date()): Date | null {
+export function proximoCorte(
+  cuenta: Pick<Cuenta, 'diaCorte' | 'fechaCorteReal'>,
+  hoy = new Date(),
+): Date | null {
   const corte = Number(cuenta.diaCorte);
   if (!Number.isFinite(corte) || corte < 1 || corte > 31) return null;
+  const real = fechaCorteRealVigente(cuenta, hoy);
+  if (real) {
+    const cicloCerrado = corteOficialDeCompra(corte, real);
+    return corteOficialMesSiguiente(corte, cicloCerrado);
+  }
   const h = aMedianoche(hoy);
   let anio = h.getFullYear();
   let mes = h.getMonth();
@@ -450,7 +532,7 @@ export interface MesCicloTdc {
  */
 export function desgloseSaldoTdc(
   cuenta: Cuenta,
-  movimientos?: Pick<Movimiento, 'fecha' | 'tipo' | 'monto' | 'meses'>[] | null,
+  movimientos?: Pick<Movimiento, 'id' | 'fecha' | 'tipo' | 'monto' | 'meses'>[] | null,
   hoy = new Date(),
 ): {
   total: number;
@@ -465,7 +547,8 @@ export function desgloseSaldoTdc(
   const diaCorteNum = Number(cuenta.diaCorte);
   const h = aMedianoche(hoy);
   const pasadoElCorte =
-    Number.isFinite(diaCorteNum) && diaCorteNum >= 1 && h.getDate() > diaCorteNum;
+    corteRealMarcado(cuenta, hoy) ||
+    (Number.isFinite(diaCorteNum) && diaCorteNum >= 1 && h.getDate() > diaCorteNum);
   // Umbral del “a pagar ahora”: corte cerrado si ya pasó; si no, el corte de este mes.
   const ciclo = pasadoElCorte
     ? ultimoCorteCerrado(cuenta, hoy)
@@ -510,14 +593,14 @@ export function desgloseSaldoTdc(
       if (!(monto > 0)) continue;
       const meses = Math.floor(Number(m.meses) || 0);
       if (meses > 1) {
-        const cortes = cortesPlanMeses(cuenta, m.fecha, meses);
+        const cortes = cortesPlanMeses(cuenta, m.fecha, meses, { movimientoId: m.id ?? null });
         const cuotas = cuotasDeTotal(monto, meses);
         if (!cortes?.length) continue;
         for (let i = 0; i < cortes.length; i++) {
           acumFuturo(cortes[i].fechaCorte, cuotas[i] || 0);
         }
       } else {
-        const cal = calendarioCompraTdc(cuenta, m.fecha);
+        const cal = calendarioCompraTdc(cuenta, m.fecha, { movimientoId: m.id ?? null });
         if (cal) acumFuturo(cal.fechaCorte, monto);
       }
     }
@@ -709,7 +792,7 @@ export function recomendarTdcs(
           !montoOk ||
           disponible == null ||
           disponible + 1e-9 >= monto;
-    const cal = calendarioCompraTdc(c, fechaCompra);
+    const cal = calendarioCompraTdc(c, fechaCompra, { nueva: true });
     if (!cal) {
       sinCal.push({
         cuenta: c,

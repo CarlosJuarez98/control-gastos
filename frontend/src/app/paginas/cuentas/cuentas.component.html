@@ -380,6 +380,21 @@
                   <strong class="mono">{{ f.monto | currency:'MXN':'symbol-narrow':'1.2-2' }}</strong>
                 </div>
               }
+              @if (corteMarcado) {
+                <div class="corte-acciones">
+                  <span class="corte-hecho">Corte hecho el {{ etiquetaCorteReal }}</span>
+                  <button type="button" class="secundario" [disabled]="guardandoCorte" (click)="deshacerCorteTdc()">
+                    {{ guardandoCorte ? '…' : 'Deshacer' }}
+                  </button>
+                </div>
+              } @else if (puedeMarcarCorte) {
+                <div class="corte-acciones">
+                  <button type="button" class="btn-marcar-corte" [disabled]="guardandoCorte" (click)="marcarCorteTdc()">
+                    {{ guardandoCorte ? 'Marcando…' : 'Ya cortó' }}
+                  </button>
+                  <small class="hint-corte">Si cortó antes del día o a cierta hora, las compras nuevas van al otro mes.</small>
+                </div>
+              }
             </div>
           }
           @if (resumenPrestamo; as rp) {

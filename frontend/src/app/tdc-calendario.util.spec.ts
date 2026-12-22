@@ -1,5 +1,6 @@
 import {
   calendarioCompraTdc,
+  corteDeCompraCuenta,
   desgloseSaldoTdc,
   proximoCorte,
   ultimoCorteCerrado,
@@ -95,5 +96,27 @@ describe('tdc-calendario cortes (N tarjetas)', () => {
         expect(d.futuros.length).toBe(0);
       }
     }
+  });
+
+  it('si marcó corte el 15, la compra del 16 ya cae en enero', () => {
+    const c = tdc('Nu', 16);
+    c.fechaCorteReal = '2026-12-15';
+    c.corteHastaMovId = 10;
+    const hoy15 = new Date(2026, 11, 15, 12, 0, 0);
+    expect(ultimoCorteCerrado(c, hoy15)!.getDate()).toBe(15);
+    expect(proximoCorte(c, hoy15)!.getMonth()).toBe(0);
+    expect(corteDeCompraCuenta(c, '2026-12-16')!.getMonth()).toBe(0);
+    const cal = calendarioCompraTdc(c, '2026-12-16');
+    expect(cal!.fechaCorte.getMonth()).toBe(0);
+    expect(cal!.fechaCorte.getDate()).toBe(16);
+  });
+
+  it('corte a media jornada: lo nuevo del mismo día va al ciclo siguiente', () => {
+    const c = tdc('Nu', 16);
+    c.fechaCorteReal = '2026-12-16';
+    c.corteHastaMovId = 10;
+    expect(corteDeCompraCuenta(c, '2026-12-16', { movimientoId: 10 })!.getDate()).toBe(16);
+    expect(corteDeCompraCuenta(c, '2026-12-16', { movimientoId: 11 })!.getMonth()).toBe(0);
+    expect(corteDeCompraCuenta(c, '2026-12-16', { nueva: true })!.getMonth()).toBe(0);
   });
 });

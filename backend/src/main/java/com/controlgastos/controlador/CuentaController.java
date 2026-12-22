@@ -79,4 +79,15 @@ public class CuentaController {
         BigDecimal pago = body != null ? body.montoPago() : null;
         return service.liquidarCuenta(id, fecha, pago);
     }
+
+    /** El banco ya cortó (antes del día oficial o a cierta hora). */
+    @PostMapping("/{id}/marcar-corte")
+    public Cuenta marcarCorte(@PathVariable Long id) {
+        return service.marcarCorteTdc(id);
+    }
+
+    @PostMapping("/{id}/deshacer-corte")
+    public Cuenta deshacerCorte(@PathVariable Long id) {
+        return service.deshacerCorteTdc(id);
+    }
 }

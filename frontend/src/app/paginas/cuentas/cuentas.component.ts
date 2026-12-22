@@ -12,7 +12,7 @@ import { FechaCortaPipe, fechaHoyLocal } from '../../fecha.util';
 import { EnterAvanceDirective } from '../../enter-avance.directive';
 import { PaginadorComponent } from '../../compartido/paginador/paginador.component';
 import { EstadoPaginacion } from '../../compartido/paginar.util';
-import { formatoFechaCortaEs, desgloseSaldoTdc, etiquetaCortesPlanMeses, esPagoQuincenal } from '../../tdc-calendario.util';
+import { formatoFechaCortaEs, desgloseSaldoTdc, etiquetaCortesPlanMeses, esPagoQuincenal, corteRealMarcado } from '../../tdc-calendario.util';
 import { scrollCampoEnVista } from '../../scroll-campo.util';
 
 @Component({
@@ -48,6 +48,7 @@ export class CuentasComponent implements OnInit, OnDestroy {
   };
   guardandoTdc = false;
   guardandoBloqueo = false;
+  guardandoCorte = false;
   /** Nombre editable en el detalle. */
   nombreEdit = '';
   guardandoNombre = false;
@@ -312,6 +313,71 @@ export class CuentasComponent implements OnInit, OnDestroy {
    * TDC: deuda total, a pagar del corte cerrado/actual y MSI/compras de cortes siguientes.
    * Pasado el día de corte, la etiqueta es ese mes (p. ej. 14-oct con corte 13 → octubre).
    */
+  get corteMarcado(): boolean {
+    return !!this.seleccionada && this.esTdc(this.seleccionada) && corteRealMarcado(this.seleccionada);
+  }
+
+  /** Ciclo aún abierto: se puede avisar que el banco ya cortó. */
+  get puedeMarcarCorte(): boolean {
+    const c = this.seleccionada;
+    if (!c || !this.esTdc(c) || c.diaCorte == null || this.corteMarcado) return false;
+    return new Date().getDate() <= Number(c.diaCorte);
+  }
+
+  get etiquetaCorteReal(): string {
+    const raw = this.seleccionada?.fechaCorteReal;
+    if (!raw) return '';
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+    if (!m) return raw;
+    return formatoFechaCortaEs(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+  }
+
+  async marcarCorteTdc(): Promise<void> {
+    if (!this.seleccionada?.id || !this.puedeMarcarCorte || this.guardandoCorte) return;
+    const ok = await this.confirmDlg.ask(
+      '¿El banco ya cortó esta tarjeta? Las compras que registres después entran al siguiente ciclo (aunque el día oficial aún no llegue, o haya cortado a media jornada).',
+      { titulo: 'Marcar corte', confirmarTexto: 'Ya cortó' },
+    );
+    if (!ok) return;
+    this.error = '';
+    this.guardandoCorte = true;
+    this.api.marcarCorteTdc(this.seleccionada.id).subscribe({
+      next: (c) => {
+        this.seleccionada = c;
+        this.guardandoCorte = false;
+        this.cargarCuentas();
+        this.abrir(c.id!);
+      },
+      error: (e) => {
+        this.guardandoCorte = false;
+        this.error = e?.error?.error || 'No se pudo marcar el corte';
+      },
+    });
+  }
+
+  async deshacerCorteTdc(): Promise<void> {
+    if (!this.seleccionada?.id || !this.corteMarcado || this.guardandoCorte) return;
+    const ok = await this.confirmDlg.ask(
+      '¿Quitar la marca de corte? El ciclo vuelve a cerrarse solo en el día oficial.',
+      { titulo: 'Deshacer corte', confirmarTexto: 'Deshacer' },
+    );
+    if (!ok) return;
+    this.error = '';
+    this.guardandoCorte = true;
+    this.api.deshacerCorteTdc(this.seleccionada.id).subscribe({
+      next: (c) => {
+        this.seleccionada = c;
+        this.guardandoCorte = false;
+        this.cargarCuentas();
+        this.abrir(c.id!);
+      },
+      error: (e) => {
+        this.guardandoCorte = false;
+        this.error = e?.error?.error || 'No se pudo deshacer el corte';
+      },
+    });
+  }
+
   get resumenTdc(): {
     total: number;
     alCorte: number;
@@ -517,7 +583,7 @@ export class CuentasComponent implements OnInit, OnDestroy {
   private infoCortesPlan(m: Movimiento): { corta: string; detalle: string } | null {
     const n = Number(m.meses) || 0;
     if (n <= 1 || !this.seleccionada) return null;
-    return etiquetaCortesPlanMeses(this.seleccionada, m.fecha, n);
+    return etiquetaCortesPlanMeses(this.seleccionada, m.fecha, n, { movimientoId: m.id ?? null });
   }
 
   onTipoMovChange(tipo: string): void {

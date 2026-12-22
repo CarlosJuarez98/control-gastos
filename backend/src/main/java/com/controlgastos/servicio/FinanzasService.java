@@ -719,16 +719,17 @@ public class FinanzasService {
      * con corte 13 → octubre), no el siguiente mes.
      */
     private void enriquecerSaldoAlCorte(Cuenta c) {
-        if (c == null || c.getId() == null || !esCuentaTdc(c) || c.getDiaCorte() == null) {
+        if (c == null || c.getId() == null) {
+            return;
+        }
+        if (!esCuentaTdc(c) || c.getDiaCorte() == null) {
+            enriquecerAbonadoCicloPago(c);
             c.setSaldoAlCorte(null);
             c.setSaldoDespuesCorte(null);
-            c.setAbonadoAlCorte(null);
             return;
         }
         LocalDate hoy = LocalDate.now();
-        LocalDate ciclo = hoy.getDayOfMonth() > c.getDiaCorte()
-                ? ultimoCorteCerrado(c.getDiaCorte(), hoy)
-                : proximoCorte(c.getDiaCorte(), hoy);
+        LocalDate ciclo = CicloTdc.cicloAPagar(c, hoy);
         if (ciclo == null) {
             c.setSaldoAlCorte(null);
             c.setSaldoDespuesCorte(null);
@@ -741,7 +742,7 @@ public class FinanzasService {
         enriquecerMovimientosConGasto(movs);
 
         // Abonos desde el último corte cerrado (pagan el estado / ciclo a cubrir).
-        LocalDate desdeAbonos = ultimoCorteCerrado(c.getDiaCorte(), hoy);
+        LocalDate desdeAbonos = CicloTdc.ultimoCorteCerrado(c, hoy);
         if (desdeAbonos == null) {
             desdeAbonos = ciclo;
         }
@@ -754,8 +755,8 @@ public class FinanzasService {
             BigDecimal monto = nullSafe(m.getMonto());
             if (monto.compareTo(BigDecimal.ZERO) <= 0) continue;
 
-            // Abono después del corte cerrado → baja lo “a pagar” (idealmente antes del límite).
-            if ("ABONO".equals(tipo) && m.getFecha().isAfter(desdeAbonos)) {
+            // Abono en o después del corte cerrado → baja lo “a pagar”.
+            if ("ABONO".equals(tipo) && !m.getFecha().isBefore(desdeAbonos)) {
                 abonado = abonado.add(monto);
                 continue;
             }
@@ -764,7 +765,7 @@ public class FinanzasService {
 
             Integer meses = m.getMeses();
             if (meses != null && meses > 1) {
-                List<LocalDate> cortes = cortesPlanMeses(c.getDiaCorte(), m.getFecha(), meses);
+                List<LocalDate> cortes = cortesPlanMeses(c, m.getFecha(), m.getId(), meses);
                 List<BigDecimal> cuotas = cuotasDeTotal(monto, meses);
                 for (int i = 0; i < cortes.size(); i++) {
                     if (cortes.get(i).isAfter(ciclo)) {
@@ -772,7 +773,7 @@ public class FinanzasService {
                     }
                 }
             } else {
-                LocalDate corteCompra = corteDeCompra(c.getDiaCorte(), m.getFecha());
+                LocalDate corteCompra = CicloTdc.corteDeCompra(c, m.getFecha(), m.getId(), false);
                 if (corteCompra != null && corteCompra.isAfter(ciclo)) {
                     futuros = futuros.add(monto);
                 }
@@ -798,57 +799,70 @@ public class FinanzasService {
         c.setAbonadoAlCorte(abonado.setScale(2, RoundingMode.HALF_UP));
     }
 
-    /** Próximo corte del ciclo abierto (día de corte inclusive). */
-    private static LocalDate proximoCorte(Integer diaCorte, LocalDate hoy) {
-        if (diaCorte == null || diaCorte < 1 || diaCorte > 31) {
-            return null;
+    /**
+     * Préstamo / tienda / terreno: abonos desde el día siguiente al pago anterior.
+     * Si ya abonaste este ciclo, el recordatorio de «vence pronto» puede ocultarse.
+     */
+    private void enriquecerAbonadoCicloPago(Cuenta c) {
+        if (c == null || c.getId() == null || !esCuentaConCalendarioPago(c)) {
+            if (c != null) {
+                c.setAbonadoAlCorte(null);
+            }
+            return;
         }
-        YearMonth ym = YearMonth.from(hoy);
-        LocalDate corte = DiaCobroMes.fechaEnMes(ym, diaCorte);
-        if (hoy.getDayOfMonth() > diaCorte) {
-            ym = ym.plusMonths(1);
-            corte = DiaCobroMes.fechaEnMes(ym, diaCorte);
+        LocalDate hoy = LocalDate.now();
+        LocalDate desde = inicioCicloPago(c, hoy);
+        String u = c.getPropietario() != null ? c.getPropietario() : Sesion.usuario();
+        List<MovimientoCuenta> movs =
+                movimientoRepository.findByPropietarioAndCuentaIdOrderByFechaDescIdDesc(u, c.getId());
+        BigDecimal abonado = BigDecimal.ZERO;
+        for (MovimientoCuenta m : movs) {
+            if (m.getTipo() == null || m.getFecha() == null) continue;
+            if (!"ABONO".equalsIgnoreCase(m.getTipo().trim())) continue;
+            BigDecimal monto = nullSafe(m.getMonto());
+            if (monto.compareTo(BigDecimal.ZERO) <= 0) continue;
+            if (!m.getFecha().isBefore(desde)) {
+                abonado = abonado.add(monto);
+            }
         }
-        return corte;
+        c.setAbonadoAlCorte(abonado.setScale(2, RoundingMode.HALF_UP));
     }
 
-    /** Último corte ya cerrado (fecha ≤ hoy). */
-    private static LocalDate ultimoCorteCerrado(Integer diaCorte, LocalDate hoy) {
-        if (diaCorte == null || diaCorte < 1 || diaCorte > 31 || hoy == null) {
-            return null;
-        }
-        YearMonth ym = YearMonth.from(hoy);
-        LocalDate corte = DiaCobroMes.fechaEnMes(ym, diaCorte);
-        if (corte.isAfter(hoy)) {
-            ym = ym.minusMonths(1);
-            corte = DiaCobroMes.fechaEnMes(ym, diaCorte);
-        }
-        return corte;
+    private static boolean esCuentaConCalendarioPago(Cuenta c) {
+        if (c == null || c.getTipo() == null) return false;
+        String t = c.getTipo().trim().toUpperCase(Locale.ROOT);
+        return "TIENDA".equals(t) || "PRESTAMO".equals(t) || "TERRENO".equals(t);
     }
 
-    /** Corte del ciclo al que cae una compra (día de corte inclusive). */
-    private static LocalDate corteDeCompra(Integer diaCorte, LocalDate fechaCompra) {
-        if (diaCorte == null || fechaCompra == null || diaCorte < 1 || diaCorte > 31) {
-            return null;
+    /** Primer día que cuenta como pago de este ciclo (día siguiente al vencimiento anterior). */
+    private static LocalDate inicioCicloPago(Cuenta c, LocalDate hoy) {
+        Integer dia = c.getDiaLimitePago() != null ? c.getDiaLimitePago() : c.getDiaCorte();
+        if (dia == null || dia < 1 || dia > 31) {
+            return hoy.withDayOfMonth(1);
         }
-        YearMonth ym = YearMonth.from(fechaCompra);
-        if (fechaCompra.getDayOfMonth() > diaCorte) {
-            ym = ym.plusMonths(1);
-        }
-        return DiaCobroMes.fechaEnMes(ym, diaCorte);
+        LocalDate pagoEsteMes = DiaCobroMes.fechaEnMes(YearMonth.from(hoy), dia);
+        LocalDate pagoCiclo = !hoy.isAfter(pagoEsteMes)
+                ? pagoEsteMes
+                : DiaCobroMes.fechaEnMes(YearMonth.from(hoy).plusMonths(1), dia);
+        LocalDate pagoAnterior = DiaCobroMes.fechaEnMes(YearMonth.from(pagoCiclo).minusMonths(1), dia);
+        return pagoAnterior.plusDays(1);
     }
 
-    private static List<LocalDate> cortesPlanMeses(Integer diaCorte, LocalDate fechaCompra, int meses) {
-        if (meses <= 1 || fechaCompra == null) {
+    private static List<LocalDate> cortesPlanMeses(Cuenta c, LocalDate fechaCompra, Long movId, int meses) {
+        if (meses <= 1 || fechaCompra == null || c == null) {
             return List.of();
         }
-        LocalDate primero = corteDeCompra(diaCorte, fechaCompra);
+        LocalDate primero = CicloTdc.corteDeCompra(c, fechaCompra, movId, false);
         if (primero == null) {
             return List.of();
         }
         List<LocalDate> out = new ArrayList<>(meses);
+        Integer diaCorte = c.getDiaCorte();
+        // El 1.er corte puede ser la fecha real; los siguientes siguen el día oficial.
         YearMonth ym = YearMonth.from(primero);
-        for (int i = 0; i < meses; i++) {
+        out.add(primero);
+        ym = ym.plusMonths(1);
+        for (int i = 1; i < meses; i++) {
             out.add(DiaCobroMes.fechaEnMes(ym, diaCorte));
             ym = ym.plusMonths(1);
         }
@@ -879,8 +893,13 @@ public class FinanzasService {
             cuenta.setArchivada(false);
             // El saldo solo lo mueven los movimientos; no confiar en el body del cliente.
             cuenta.setSaldoActual(existing.getSaldoActual());
+            // El corte real solo lo cambian marcar/deshacer; un PUT de nombre/calendario no lo borra.
+            cuenta.setFechaCorteReal(existing.getFechaCorteReal());
+            cuenta.setCorteHastaMovId(existing.getCorteHastaMovId());
         } else {
             cuenta.setArchivada(false);
+            cuenta.setFechaCorteReal(null);
+            cuenta.setCorteHastaMovId(null);
         }
         BigDecimal inicialPrestamoOtorgado = BigDecimal.ZERO;
         BigDecimal totalPrestamoRecibido = BigDecimal.ZERO;
@@ -968,6 +987,53 @@ public class FinanzasService {
             }
             sincronizarPlanPrestamo(saved, mesesPrestamo, totalPrestamoRecibido);
         }
+        enriquecerSaldoAlCorte(saved);
+        return saved;
+    }
+
+    /**
+     * Marca que el banco ya cortó hoy: las compras posteriores (mismo día, después
+     * de este momento) entran al ciclo siguiente.
+     */
+    @Transactional
+    public Cuenta marcarCorteTdc(Long id) {
+        Cuenta cuenta = obtenerCuenta(id);
+        if (!esCuentaTdc(cuenta) || cuenta.getDiaCorte() == null) {
+            throw new IllegalArgumentException("Solo una TDC con día de corte puede marcar el corte");
+        }
+        LocalDate hoy = LocalDate.now();
+        if (CicloTdc.corteRealVigente(cuenta, hoy)) {
+            throw new IllegalArgumentException("El corte de este ciclo ya está marcado");
+        }
+        if (hoy.getDayOfMonth() > cuenta.getDiaCorte()) {
+            throw new IllegalArgumentException(
+                    "El corte oficial de este mes ya pasó; el ciclo ya está cerrado");
+        }
+        String u = Sesion.usuario();
+        List<MovimientoCuenta> movs =
+                movimientoRepository.findByPropietarioAndCuentaIdOrderByFechaDescIdDesc(u, cuenta.getId());
+        long hasta = 0L;
+        for (MovimientoCuenta m : movs) {
+            if (m.getId() != null && m.getId() > hasta) {
+                hasta = m.getId();
+            }
+        }
+        cuenta.setFechaCorteReal(hoy);
+        cuenta.setCorteHastaMovId(hasta);
+        Cuenta saved = cuentaRepository.save(cuenta);
+        enriquecerSaldoAlCorte(saved);
+        return saved;
+    }
+
+    @Transactional
+    public Cuenta deshacerCorteTdc(Long id) {
+        Cuenta cuenta = obtenerCuenta(id);
+        if (!esCuentaTdc(cuenta)) {
+            throw new IllegalArgumentException("Solo una TDC puede deshacer el corte");
+        }
+        cuenta.setFechaCorteReal(null);
+        cuenta.setCorteHastaMovId(null);
+        Cuenta saved = cuentaRepository.save(cuenta);
         enriquecerSaldoAlCorte(saved);
         return saved;
     }

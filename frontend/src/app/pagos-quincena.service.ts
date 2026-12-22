@@ -4,7 +4,7 @@ import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { Cuenta, Gasto, GastoMensual } from './modelos';
 import { calendarioCompraTdc, montoPagoCalendario, pagosPorQuincena, proximaFechaDia } from './tdc-calendario.util';
-import { ChipPago, CompraPagoRef, chipPago, indicesComprasCubiertas, venceProntoEn } from './pagos-urgencia.util';
+import { ChipPago, CompraPagoRef, chipPago, cuentaPagoCubierto, indicesComprasCubiertas, venceProntoEn } from './pagos-urgencia.util';
 
 /** Perfiles que solo contemplan compras TDC nuevas (no deuda histórica). */
 const CALENDARIO_SOLO_COMPRAS_NUEVAS = new Set(['carlos']);
@@ -98,6 +98,7 @@ export class PagosQuincenaService {
       const aMeses = !!(g.aMeses || (g.mesesTotales != null && g.mesesTotales > 1));
       const monto = Number(aMeses ? (g.montoCuotaActual ?? g.monto) : g.monto) || 0;
       if (monto <= 0) continue;
+      if (aMeses && this.planCubiertoPorAbono(g, cuentas, gastos)) continue;
       agregar(g.motivo, aMeses ? 'A meses' : 'Fijo', monto, proximaFechaDia(dia, hoy), null);
     }
 
@@ -109,6 +110,7 @@ export class PagosQuincenaService {
     } else {
       const pagos = pagosPorQuincena(cuentas, hoy);
       for (const p of [...pagos.esta, ...pagos.siguiente, ...pagos.despues]) {
+        if (cuentaPagoCubierto(p.cuenta)) continue;
         const monto = montoPagoCalendario(p);
         if (monto <= 0.005) continue; // ya cubierto
         agregar(p.cuenta.nombre, p.cuenta.tipo || '', monto, p.fechaPago, ['/cuentas', p.cuenta.id!]);
@@ -157,6 +159,18 @@ export class PagosQuincenaService {
     return g.gastoOrigenId != null || g.cuentaOrigenId != null;
   }
 
+  /** El abono de la cuenta ligada ya cubrió la cuota de este ciclo. */
+  private planCubiertoPorAbono(g: GastoMensual, cuentas: Cuenta[], gastos: Gasto[]): boolean {
+    let cuentaId = g.cuentaOrigenId ?? null;
+    if (cuentaId == null && g.gastoOrigenId != null) {
+      const origen = gastos.find((x) => x.id === g.gastoOrigenId);
+      cuentaId = origen?.cuentaId ?? origen?.cuenta?.id ?? null;
+    }
+    if (cuentaId == null) return false;
+    const cuenta = cuentas.find((c) => c.id === cuentaId);
+    return !!cuenta && cuentaPagoCubierto(cuenta);
+  }
+
   /**
    * Compras TDC de contado (no a meses) con su pago único.
    * cubierto = ya abonaste a la tarjeta lo suficiente para ese ciclo.
@@ -189,7 +203,7 @@ export class PagosQuincenaService {
       if (id == null) continue;
       const cuenta = porId.get(id) || g.cuenta;
       if (!cuenta) continue;
-      const cal = calendarioCompraTdc(cuenta, g.fecha);
+      const cal = calendarioCompraTdc(cuenta, g.fecha, { movimientoId: g.movimientoId ?? null });
       if (!cal) continue;
       const monto = Number(g.monto) || 0;
       filas.push({

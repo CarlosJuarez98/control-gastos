@@ -25,6 +25,19 @@ FROM (
 LEFT JOIN user_tables u ON u.table_name = t.nombre
 ORDER BY 1;
 
+PROMPT === CG_CUENTA corte TDC ===
+SELECT c.nombre AS columna,
+       CASE WHEN u.column_name IS NULL THEN 'MISSING' ELSE 'ok' END AS estado
+FROM (
+  SELECT 'DIA_CORTE' nombre FROM dual UNION ALL
+  SELECT 'DIA_LIMITE_PAGO' FROM dual UNION ALL
+  SELECT 'FECHA_CORTE_REAL' FROM dual UNION ALL
+  SELECT 'CORTE_HASTA_MOV_ID' FROM dual
+) c
+LEFT JOIN user_tab_columns u
+  ON u.table_name = 'CG_CUENTA' AND u.column_name = c.nombre
+ORDER BY 1;
+
 PROMPT === CG_GASTO MSI / disposición ===
 SELECT c.nombre AS columna,
        CASE WHEN u.column_name IS NULL THEN 'MISSING' ELSE 'ok' END AS estado

@@ -20,6 +20,9 @@ ORDER BY 1;
 
 -- Columnas MSI / disposición
 SELECT column_name FROM user_tab_columns
+WHERE table_name = 'CG_CUENTA' AND column_name IN ('DIA_CORTE','DIA_LIMITE_PAGO','FECHA_CORTE_REAL','CORTE_HASTA_MOV_ID');
+
+SELECT column_name FROM user_tab_columns
 WHERE table_name = 'CG_GASTO' AND column_name IN ('MESES','CUOTA_MENSUAL','FORMA_PAGO');
 
 SELECT column_name FROM user_tab_columns

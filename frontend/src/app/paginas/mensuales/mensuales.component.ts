@@ -24,6 +24,7 @@ import {
   ChipPago,
   CompraPagoRef,
   chipPago,
+  cuentaPagoCubierto,
   indicesComprasCubiertas,
   venceProntoEn,
 } from '../../pagos-urgencia.util';
@@ -83,6 +84,8 @@ export class MensualesComponent implements OnInit, OnDestroy {
   readonly pagFijos = new EstadoPaginacion();
   readonly pagMeses = new EstadoPaginacion();
   cuentas: Cuenta[] = [];
+  /** Gastos TDC (Carlos) para saber si el abono ya cubrió un plan ligado. */
+  private gastosTdc: Gasto[] = [];
   /** Compras TDC de contado (pago único) agrupadas por quincena de vencimiento. */
   comprasUnicas: { esta: CompraUnicaFila[]; siguiente: CompraUnicaFila[]; despues: CompraUnicaFila[] } = {
     esta: [],
@@ -352,6 +355,17 @@ export class MensualesComponent implements OnInit, OnDestroy {
     return g.gastoOrigenId != null || g.cuentaOrigenId != null;
   }
 
+  private planCubiertoPorAbono(g: GastoMensual): boolean {
+    let cuentaId = g.cuentaOrigenId ?? null;
+    if (cuentaId == null && g.gastoOrigenId != null) {
+      const origen = this.gastosTdc.find((x) => x.id === g.gastoOrigenId);
+      cuentaId = origen?.cuentaId ?? origen?.cuenta?.id ?? null;
+    }
+    if (cuentaId == null) return false;
+    const cuenta = this.cuentas.find((c) => c.id === cuentaId);
+    return !!cuenta && cuentaPagoCubierto(cuenta);
+  }
+
   /**
    * Perfiles con flujo completo (saldo de cada cuenta): la cuota de un plan ligado a Deudas
    * ya va en el pago de la cuenta, así que no se suma otra vez.
@@ -458,6 +472,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
    */
   private cargarComprasUnicas(): void {
     if (!this.usaSoloComprasNuevas) {
+      this.gastosTdc = [];
       this.comprasUnicas = { esta: [], siguiente: [], despues: [] };
       this.recalcularFilas();
       return;
@@ -465,6 +480,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
     const porId = new Map(this.cuentas.map((c) => [c.id!, c]));
     this.api.gastos(CALENDARIO_COMPRAS_DESDE).subscribe({
       next: (gastos) => {
+        this.gastosTdc = gastos;
         const esta: CompraUnicaFila[] = [];
         const siguiente: CompraUnicaFila[] = [];
         const despues: CompraUnicaFila[] = [];
@@ -475,7 +491,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
           if (id == null) continue;
           const cuenta = porId.get(id) || g.cuenta;
           if (!cuenta) continue;
-          const cal = calendarioCompraTdc(cuenta, g.fecha);
+          const cal = calendarioCompraTdc(cuenta, g.fecha, { movimientoId: g.movimientoId ?? null });
           if (!cal) continue;
           const fila: CompraUnicaFila = {
             id: g.id,
@@ -497,6 +513,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
         this.recalcularFilas();
       },
       error: () => {
+        this.gastosTdc = [];
         this.comprasUnicas = { esta: [], siguiente: [], despues: [] };
         this.recalcularFilas();
       },
@@ -535,14 +552,16 @@ export class MensualesComponent implements OnInit, OnDestroy {
           if (dia != null && Number.isFinite(dia) && dia >= 1 && dia <= 31) {
             fecha = cual === 'esta' ? fechaConDia(hoy.getFullYear(), hoy.getMonth(), dia) : proximaFechaDia(dia, hoy);
           }
+          const cubiertoPlan = this.esAMeses(c.g) && this.planCubiertoPorAbono(c.g);
           out.push({
             clave: `m${c.g.id}`,
             titulo: c.g.motivo,
             sub: this.ligadoADeudas(c.g) ? `${c.etiqueta} · ligado a Deudas` : c.etiqueta,
             monto: c.monto,
             fecha,
-            chip: chipPago(fecha, hoy),
+            chip: cubiertoPlan ? { texto: 'Cubierto', nivel: 'cubierto' } : chipPago(fecha, hoy),
             link: null,
+            cubierto: cubiertoPlan,
           });
         }
       }
@@ -561,7 +580,7 @@ export class MensualesComponent implements OnInit, OnDestroy {
       });
       for (const p of this.pagosProgramados[cual]) {
         const monto = this.montoPagoCuenta(p);
-        const cubierto = monto <= 0.005;
+        const cubierto = cuentaPagoCubierto(p.cuenta) || monto <= 0.005;
         out.push({
           clave: `c${p.cuenta.id}-${p.fechaPago.getTime()}`,
           titulo: p.cuenta.nombre,

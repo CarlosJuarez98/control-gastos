@@ -95,6 +95,14 @@ export class ApiService {
     return this.http.put<Cuenta>(`${this.base}/cuentas/${id}`, body);
   }
 
+  marcarCorteTdc(id: number): Observable<Cuenta> {
+    return this.http.post<Cuenta>(`${this.base}/cuentas/${id}/marcar-corte`, {});
+  }
+
+  deshacerCorteTdc(id: number): Observable<Cuenta> {
+    return this.http.post<Cuenta>(`${this.base}/cuentas/${id}/deshacer-corte`, {});
+  }
+
   eliminarCuenta(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/cuentas/${id}`);
   }

@@ -178,10 +178,6 @@
   box-sizing: border-box;
 }
 
-.card-cuenta.tdc {
-  border-color: color-mix(in srgb, var(--acento) 35%, var(--linea));
-}
-
 .card-cuenta.ok {
   opacity: 0.85;
 }
@@ -215,21 +211,6 @@
 
 .card-totales .favor-lbl {
   color: color-mix(in srgb, var(--acento) 80%, var(--texto));
-}
-
-.card-monto {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  font-size: 0.88rem;
-  white-space: nowrap;
-}
-
-.card-monto.debe {
-  color: var(--peligro, #e88);
-}
-
-.card-monto.favor {
-  color: color-mix(in srgb, var(--acento) 80%, #6d6);
 }
 
 .card-meta {

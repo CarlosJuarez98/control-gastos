@@ -428,7 +428,7 @@ export class GastosComponent implements OnInit, OnDestroy {
     if (this.form.cuentaId == null) return null;
     const c = this.cuentasTdc.find((x) => x.id === this.form.cuentaId);
     if (!c) return null;
-    return calendarioCompraTdc(c, this.form.fecha);
+    return calendarioCompraTdc(c, this.form.fecha, { nueva: true });
   }
 
   usarRecomendacionTdc(id: number | null | undefined): void {
