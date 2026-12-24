@@ -6,7 +6,7 @@ RUN npm ci
 COPY frontend/ ./
 RUN npx ng build --configuration=production
 
-FROM maven:3.9.9-eclipse-temurin-17 AS build
+FROM maven:3.9.9-eclipse-temurin-25 AS build
 WORKDIR /build
 COPY backend/pom.xml backend/pom.xml
 COPY backend/src backend/src
@@ -15,7 +15,7 @@ WORKDIR /build/backend
 RUN mvn -q -DskipTests package \
  && cp target/control-gastos-1.0.0.jar /build/app.jar
 
-FROM eclipse-temurin:17-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 COPY --from=build /build/app.jar app.jar
 EXPOSE 8081

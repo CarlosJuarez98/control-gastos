@@ -5,7 +5,7 @@ alwaysApply: false
 
 # Build: Maven vs Gradle (se detecta por archivos, nunca se migra entre ellos)
 
-**Este repo (control-gastos) es Maven.** Si ves `backend/pom.xml` con `spring-boot-starter-parent 3.4.3` y `<java.version>17</java.version>`, usa Maven:
+**Este repo (control-gastos) es Maven.** Si ves `backend/pom.xml` con `spring-boot-starter-parent 3.5.16` y `<java.version>25</java.version>`, usa Maven:
 
 - Comandos desde la raíz del repo: `mvn -f backend/pom.xml test` · `mvn -f backend/pom.xml -DskipTests compile` · `mvn -f backend/pom.xml -DskipTests package` → `backend/target/control-gastos-1.0.0.jar`.
 - **No hay wrapper** (`mvnw`/`gradlew` no existen aquí): usa `mvn` del sistema. Si llegas a un repo con wrapper, usa `./gradlew[.bat]` o `./mvnw[.bat]` en vez del instalado.

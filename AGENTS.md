@@ -1,6 +1,6 @@
 # AGENTS.md — control-gastos
 
-Stack único (no inventar otros): **Java 17 + Spring Boot 3.4.3 (Maven) + Oracle (XE local / ATP nube) + Angular 19 + TypeScript estricto + PWA**.
+Stack único (no inventar otros): **Java 25 + Spring Boot 3.5.16 (Maven) + Oracle (XE local / ATP nube) + Angular 19 + TypeScript estricto + PWA**.
 
 | Capa | Dónde | Puertos fijos |
 | :--- | :--- | :--- |
