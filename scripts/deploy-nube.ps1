@@ -29,7 +29,7 @@ Write-Host "== Deploy control-gastos (codigo) ==" -ForegroundColor Cyan
 Push-Location $Root
 Bump-NgswPatch (Join-Path $Root "frontend\ngsw-config.json")
 # ngsw-config: versionado PWA; angular.json/package*: build en la VM.
-tar -cf $tar backend/src frontend/src frontend/ngsw-config.json frontend/angular.json frontend/package.json frontend/package-lock.json docker-compose.cloud-atp.yml Dockerfile
+tar -cf $tar backend/pom.xml backend/src frontend/src frontend/ngsw-config.json frontend/angular.json frontend/package.json frontend/package-lock.json docker-compose.cloud-atp.yml Dockerfile
 Pop-Location
 scp @SshOpts $tar "${VmHost}:~/cg-deploy.tar"
 
