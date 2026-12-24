@@ -1,8 +1,3 @@
----
-description: Ramas local vs nube + datos (código ≠ datos)
-alwaysApply: true
----
-
 # Ramas `local` y `nube`
 
 - **Rama por defecto de trabajo:** `local` (dev diario: Oracle Docker local, proxy Angular, `iniciar.bat` / `dev.bat`).

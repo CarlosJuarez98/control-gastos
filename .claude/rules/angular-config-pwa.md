@@ -1,6 +1,12 @@
 ---
-globs: frontend/package.json, frontend/angular.json, frontend/tsconfig.json, frontend/tsconfig.app.json, frontend/tsconfig.spec.json, frontend/ngsw-config.json, frontend/proxy.conf.json
-alwaysApply: false
+paths:
+  - "frontend/package.json"
+  - "frontend/angular.json"
+  - "frontend/tsconfig.json"
+  - "frontend/tsconfig.app.json"
+  - "frontend/tsconfig.spec.json"
+  - "frontend/ngsw-config.json"
+  - "frontend/proxy.conf.json"
 ---
 
 # Frontend config: npm / angular.json / PWA / proxy

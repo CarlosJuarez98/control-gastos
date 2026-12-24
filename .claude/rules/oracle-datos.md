@@ -1,6 +1,10 @@
 ---
-globs: database/**, **/*.sql, backend/src/main/resources/*, backend/src/main/java/**/modelo/*.java, backend/src/main/java/**/repositorio/*.java
-alwaysApply: false
+paths:
+  - "database/**"
+  - "**/*.sql"
+  - "backend/src/main/resources/*"
+  - "backend/src/main/java/**/modelo/*.java"
+  - "backend/src/main/java/**/repositorio/*.java"
 ---
 
 # Oracle + datos (fuente de verdad en BD)

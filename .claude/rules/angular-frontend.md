@@ -1,6 +1,8 @@
 ---
-globs: frontend/src/**/*.ts, frontend/src/**/*.html, frontend/src/**/*.css
-alwaysApply: false
+paths:
+  - "frontend/src/**/*.ts"
+  - "frontend/src/**/*.html"
+  - "frontend/src/**/*.css"
 ---
 
 # Frontend Angular 19 (standalone, strict, sin NgModules)

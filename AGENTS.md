@@ -10,7 +10,7 @@ Stack único (no inventar otros): **Java 25 + Spring Boot 3.5.16 (Maven) + Oracl
 
 - Responde en español; código/identificadores en inglés según convención existente (paquetes `controlador/servicio/modelo/repositorio`).
 - No propongas React/Vue/NgModule ni migrar Maven↔Gradle sin que lo pidas. Este repo es **Maven**; si tu otro repo usa Gradle, el agente de build lo detecta por sus archivos.
-- Detalle por capa en `.cursor/rules/*.mdc` (se aplican solos al abrir el archivo). Guía de subagentes en `.cursor/agents/`.
+- Detalle por capa en `.claude/rules/*.md` (se aplican solos al abrir el archivo). Guía de subagentes en `.claude/agents/`.
 
 **Agentes (invocables con `/nombre` o delegación automática):**
 `/java-spring-backend` backend · `/maven-gradle-pom` build `pom`/`gradle` · `/angular-frontend` Angular · `/oracle-datos` Oracle/JPA · `/build-verifier` verificación (`mvn test` + `ng build`)
@@ -20,4 +20,4 @@ Stack único (no inventar otros): **Java 25 + Spring Boot 3.5.16 (Maven) + Oracl
 - Frontend: `cd frontend && npm run build` · `npm start` (proxy a `:8081`) · `npm test`
 - Errores: reporta comando exacto + salida clave; no repitas dos veces el mismo comando fallido sin cambiar nada.
 
-**Prohibiciones duras:** no ejecutar `deploy-nube.ps1`/bats de deploy (lo corre el usuario), no sincronizar datos salvo “sube datos”/“baja datos”, no subir secretos (`/.env.cloud`, `wallet/`) ni `target/`, `dist/`, `node_modules/`. Ramas y datos: ver `.cursor/rules/local-nube-branches.mdc` y `BRANCHES.md`.
+**Prohibiciones duras:** no ejecutar `deploy-nube.ps1`/bats de deploy (lo corre el usuario), no sincronizar datos salvo “sube datos”/“baja datos”, no subir secretos (`/.env.cloud`, `wallet/`) ni `target/`, `dist/`, `node_modules/`. Ramas y datos: ver `.claude/rules/local-nube-branches.md` y `BRANCHES.md`.

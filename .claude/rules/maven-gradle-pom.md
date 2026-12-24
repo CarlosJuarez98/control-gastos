@@ -1,6 +1,12 @@
 ---
-globs: backend/pom.xml, pom.xml, **/pom.xml, **/build.gradle, **/build.gradle.kts, **/settings.gradle, **/settings.gradle.kts
-alwaysApply: false
+paths:
+  - "backend/pom.xml"
+  - "pom.xml"
+  - "**/pom.xml"
+  - "**/build.gradle"
+  - "**/build.gradle.kts"
+  - "**/settings.gradle"
+  - "**/settings.gradle.kts"
 ---
 
 # Build: Maven vs Gradle (se detecta por archivos, nunca se migra entre ellos)
@@ -15,4 +21,4 @@ alwaysApply: false
 
 **Si el repo es Gradle** (hay `build.gradle[.kts]` + wrapper): `./gradlew[.bat] test`, `./gradlew[.bat] build`, `./gradlew[.bat] bootRun` (API) — no mezcles `mvn` en ese repo ni `gradlew` en este. Detecta el sistema por qué archivo existe y di cuál usaste antes de correr.
 
-**Angular/npm no es Maven/Gradle:** no corras `mvn` para cambiar el front ni `npm` para el back. Comandos front en `angular-config-pwa.mdc`.
+**Angular/npm no es Maven/Gradle:** no corras `mvn` para cambiar el front ni `npm` para el back. Comandos front en `angular-config-pwa.md`.

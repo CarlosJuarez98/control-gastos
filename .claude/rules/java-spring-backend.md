@@ -1,6 +1,7 @@
 ---
-globs: backend/src/main/java/**/*.java, backend/src/test/**/*.java
-alwaysApply: false
+paths:
+  - "backend/src/main/java/**/*.java"
+  - "backend/src/test/**/*.java"
 ---
 
 # Backend Java + Spring Boot 3.5.16 (Java 25)
